@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(content, ScrollView.LayoutParams(-1, -2))
+            addView(content, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         nav = LinearLayout(this).apply {
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
             val item = TextView(this).apply {
                 text = "${icons[index]}   $name"
                 textSize = 13f
-                typeface = Typeface.create("sans-serif", if (active) Typeface.BOLD else Typeface.MEDIUM)
+                typeface = Typeface.create("sans-serif", if (active) Typeface.BOLD else Typeface.NORMAL)
                 gravity = Gravity.CENTER
                 setTextColor(if (active) Color.WHITE else textMuted)
                 background = if (active) gradient(Color.rgb(49, 151, 255), Color.rgb(22, 91, 207), 18) else shape(Color.TRANSPARENT, 18)
