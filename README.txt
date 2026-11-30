@@ -1,3 +1,5 @@
-WordBubble - floating Google word lookup (Version 1)
-Upload everything in this folder to a GitHub repository.
-GitHub builds the APK automatically (Actions tab > latest run > Artifacts > WordBubble-APK).
+Wordlet - floating word lookup companion
+Personal Android build.
+
+Build: gradle assembleDebug
+APK: app/build/outputs/apk/debug/app-debug.apk

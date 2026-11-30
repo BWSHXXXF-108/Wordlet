@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "WordBubble"
+rootProject.name = "Wordlet"
 include(":app")
