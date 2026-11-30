@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -17,6 +20,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -183,15 +187,30 @@ class MainActivity : Activity() {
         addSpace(hero, 8)
         hero.addView(label("Turn on the floating bubble, then tap it whenever a word catches your eye.", 13f, Color.rgb(224, 240, 255)))
         val on = FloatingService.running
-        val toggle = TextView(this).apply {
-            text = if (on) "●   Bubble is active" else "Enable floating bubble   →"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = shape(Color.argb(45, 255, 255, 255), 16, Color.argb(90, 255, 255, 255))
-            setPadding(dp(12), dp(13), dp(12), dp(13))
-            setOnClickListener { onToggle() }
+        val toggle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = if (on) gradient(Color.rgb(25, 111, 222), Color.rgb(12, 67, 157), 18)
+                         else shape(Color.argb(34, 255, 255, 255), 18, Color.argb(105, 207, 233, 255))
+            setPadding(dp(14), dp(12), dp(15), dp(12))
+            isClickable = true
+            isFocusable = true
+            val power = PowerGlyph(this@MainActivity, on).apply {
+                setColor(Color.WHITE)
+                contentDescription = if (on) "Turn floating bubble off" else "Turn floating bubble on"
+            }
+            addView(power, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(13) })
+            val copy = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            copy.addView(label(if (on) "Floating bubble is on" else "Turn on floating bubble", 15f, Color.WHITE, true))
+            copy.addView(label(if (on) "Tap to switch it off" else "Tap to activate Wordlet anywhere", 11f, Color.rgb(218, 237, 255)))
+            addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            setOnClickListener {
+                animate().scaleX(.985f).scaleY(.985f).setDuration(85).withEndAction {
+                    animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+                }.start()
+                power.animate().rotationBy(25f).setDuration(180).start()
+                onToggle()
+            }
         }
         hero.addView(toggle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
@@ -284,6 +303,37 @@ class MainActivity : Activity() {
         about.addView(label("About Wordlet", 17f, textMain, true))
         about.addView(label("A focused word lookup companion.\nVersion 1.1 · Personal build", 13f, textMuted).apply { setPadding(0, dp(7), 0, 0) })
         card(content, about)
+    }
+
+    private class PowerGlyph(context: android.content.Context, private val active: Boolean) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 2.5f * resources.displayMetrics.density
+        }
+        private var tint: Int = Color.WHITE
+        fun setColor(color: Int) { tint = color; invalidate() }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d = resources.displayMetrics.density
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = 10.5f * d
+            paint.color = tint
+            paint.alpha = if (active) 255 else 235
+            if (active) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 5.5f * d
+                paint.alpha = 55
+                canvas.drawArc(RectF(cx-radius-2*d, cy-radius-2*d, cx+radius+2*d, cy+radius+2*d), 45f, 270f, false, paint)
+                paint.alpha = 255
+                paint.strokeWidth = 2.5f * d
+            }
+            paint.style = Paint.Style.STROKE
+            canvas.drawArc(RectF(cx-radius, cy-radius, cx+radius, cy+radius), 45f, 270f, false, paint)
+            canvas.drawLine(cx, cy-radius-3*d, cx, cy+1*d, paint)
+        }
     }
 
     private fun hasOverlayPermission(): Boolean {

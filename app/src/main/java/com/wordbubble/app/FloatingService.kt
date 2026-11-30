@@ -29,6 +29,7 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -42,7 +43,7 @@ class FloatingService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var themed: Context
-    private var bubble: TextView? = null
+    private var bubble: ImageView? = null
     private var panel: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var panelShown = false
@@ -116,13 +117,10 @@ class FloatingService : Service() {
 
     private fun addBubble() {
         val size = dp(54)
-        val tv = TextView(themed).apply {
-            text = "W"
-            textSize = 23f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = blueGradient(27)
+        val tv = ImageView(themed).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Wordlet floating bubble"
             elevation = dp(9).toFloat()
             alpha = 0.98f
         }
@@ -183,9 +181,10 @@ class FloatingService : Service() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(5), dp(3), dp(3), dp(10))
         }
-        val mark = TextView(themed).apply {
-            text = "W"; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); background = blueGradient(12)
+        val mark = ImageView(themed).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Wordlet logo"
         }
         top.addView(mark, LinearLayout.LayoutParams(dp(34), dp(34)))
         val brand = LinearLayout(themed).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, 0, 0) }
