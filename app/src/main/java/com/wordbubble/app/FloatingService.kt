@@ -8,6 +8,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -43,7 +48,7 @@ class FloatingService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var themed: Context
-    private var bubble: ImageView? = null
+    private var bubble: View? = null
     private var panel: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var panelShown = false
@@ -52,12 +57,12 @@ class FloatingService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var dark = false
 
-    private val bg get() = if (dark) Color.rgb(7, 18, 37) else Color.rgb(246, 250, 255)
-    private val surface get() = if (dark) Color.rgb(13, 31, 57) else Color.WHITE
-    private val surfaceAlt get() = if (dark) Color.rgb(21, 49, 83) else Color.rgb(229, 242, 255)
+    private val bg get() = if (dark) Color.rgb(4, 10, 24) else Color.rgb(238, 248, 255)
+    private val surface get() = if (dark) Color.rgb(9, 22, 44) else Color.rgb(250, 253, 255)
+    private val surfaceAlt get() = if (dark) Color.rgb(16, 38, 72) else Color.rgb(218, 238, 255)
     private val ink get() = if (dark) Color.rgb(239, 247, 255) else Color.rgb(20, 43, 72)
     private val muted get() = if (dark) Color.rgb(159, 184, 214) else Color.rgb(91, 119, 153)
-    private val blue = Color.rgb(42, 139, 255)
+    private val blue = Color.rgb(35, 133, 255)
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private val fadeRunnable = Runnable {
@@ -102,7 +107,7 @@ class FloatingService : Service() {
 
     private fun blueGradient(radius: Int): GradientDrawable = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
-        intArrayOf(Color.rgb(65, 166, 255), Color.rgb(23, 91, 216))
+        intArrayOf(Color.rgb(70, 177, 255), Color.rgb(24, 103, 232))
     ).apply { cornerRadius = dp(radius).toFloat() }
 
     private fun scheduleFade() {
@@ -116,12 +121,10 @@ class FloatingService : Service() {
     }
 
     private fun addBubble() {
-        val size = dp(54)
-        val tv = ImageView(themed).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Wordlet floating bubble"
-            elevation = dp(9).toFloat()
+        val size = dp(58)
+        val tv = WordletOrb(themed).apply {
+            contentDescription = "Wordlet floating bubble. Tap to search."
+            elevation = dp(10).toFloat()
             alpha = 0.98f
         }
         val lp = WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -135,7 +138,7 @@ class FloatingService : Service() {
                 when (e.action) {
                     MotionEvent.ACTION_DOWN -> {
                         wakeBubble(); startX = lp.x; startY = lp.y; touchX = e.rawX; touchY = e.rawY; moved = false
-                        tv.animate().scaleX(1.08f).scaleY(1.08f).setDuration(110).start()
+                        tv.animate().scaleX(1.09f).scaleY(1.09f).setDuration(110).start()
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -155,6 +158,62 @@ class FloatingService : Service() {
             }
         })
         try { wm.addView(tv, lp); bubble = tv; scheduleFade() } catch (_: Exception) { stopSelf() }
+    }
+
+    /** A genuinely circular, transparent-backed brand orb; no square launcher-icon corners. */
+    private class WordletOrb(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.35f * density
+        }
+        private val word = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+        init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = 22.2f * density
+
+            // Soft electric-blue aura, contained within the circular view bounds.
+            paint.shader = RadialGradient(cx, cy, r * 1.22f,
+                intArrayOf(0x553C9EFF, 0x26317EFF, 0x00317EFF.toInt()),
+                floatArrayOf(.68f, .88f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, r * 1.22f, paint)
+            paint.shader = null
+
+            paint.color = Color.rgb(5, 17, 43)
+            paint.setShadowLayer(7f * density, 0f, 2f * density, 0xAA167BFF.toInt())
+            canvas.drawCircle(cx, cy, r, paint)
+            paint.clearShadowLayer()
+
+            ring.shader = android.graphics.LinearGradient(cx-r, cy-r, cx+r, cy+r,
+                intArrayOf(0xFF63D9FF.toInt(), 0xFF247CFF.toInt(), 0xFF1745B9.toInt()),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, r - .7f*density, ring)
+            ring.shader = null
+            ring.color = 0x6658B9FF
+            ring.strokeWidth = .8f * density
+            canvas.drawCircle(cx, cy, r - 4f*density, ring)
+
+            word.color = Color.WHITE
+            word.textSize = 24f * density
+            word.setShadowLayer(5f * density, 0f, 0f, 0xAA3B9DFF.toInt())
+            canvas.drawText("W", cx, cy + 8f*density, word)
+            word.clearShadowLayer()
+
+            // Two restrained brand sparks echo the launcher mark.
+            paint.color = 0xFF56D8FF.toInt()
+            paint.strokeWidth = 2.5f * density
+            paint.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(cx + 11f*density, cy - 14f*density, cx + 14f*density, cy - 19f*density, paint)
+            canvas.drawLine(cx + 16f*density, cy - 10f*density, cx + 20f*density, cy - 13f*density, paint)
+        }
     }
 
     private fun buildPanel() {

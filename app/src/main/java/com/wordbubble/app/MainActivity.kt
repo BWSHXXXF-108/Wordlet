@@ -32,13 +32,13 @@ class MainActivity : Activity() {
     private lateinit var nav: LinearLayout
     private var selectedTab = 0
 
-    private val bg get() = if (dark) Color.rgb(5, 13, 29) else Color.rgb(239, 247, 255)
-    private val surface get() = if (dark) Color.rgb(13, 29, 53) else Color.WHITE
-    private val surfaceAlt get() = if (dark) Color.rgb(17, 43, 76) else Color.rgb(222, 239, 255)
-    private val primary get() = Color.rgb(35, 133, 255)
+    private val bg get() = if (dark) Color.rgb(4, 9, 22) else Color.rgb(231, 244, 255)
+    private val surface get() = if (dark) Color.rgb(10, 22, 43) else Color.rgb(249, 253, 255)
+    private val surfaceAlt get() = if (dark) Color.rgb(15, 35, 67) else Color.rgb(210, 234, 255)
+    private val primary get() = if (dark) Color.rgb(75, 164, 255) else Color.rgb(25, 119, 242)
     private val textMain get() = if (dark) Color.rgb(239, 246, 255) else Color.rgb(16, 39, 69)
-    private val textMuted get() = if (dark) Color.rgb(157, 181, 211) else Color.rgb(91, 119, 153)
-    private val line get() = if (dark) Color.rgb(37, 64, 99) else Color.rgb(216, 231, 247)
+    private val textMuted get() = if (dark) Color.rgb(151, 177, 212) else Color.rgb(83, 117, 157)
+    private val line get() = if (dark) Color.rgb(34, 66, 111) else Color.rgb(193, 222, 250)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,7 +75,8 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            background = if (dark) gradient(Color.rgb(7, 19, 43), Color.rgb(3, 8, 19), 0)
+                         else gradient(Color.rgb(220, 239, 255), Color.rgb(241, 249, 255), 0)
             setPadding(dp(20), dp(18), dp(20), dp(8))
         }
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -88,7 +89,8 @@ class MainActivity : Activity() {
         nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = shape(surface, 24, line)
+            background = shape(if (dark) Color.rgb(12, 27, 51) else Color.argb(225, 248, 253, 255), 24, line)
+            elevation = dp(8).toFloat()
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
         root.addView(nav, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(10) })
@@ -104,16 +106,18 @@ class MainActivity : Activity() {
             val active = selectedTab == index
             val item = TextView(this).apply {
                 text = "${icons[index]}   $name"
-                textSize = 13f
+                textSize = 12.5f
                 typeface = Typeface.create("sans-serif", if (active) Typeface.BOLD else Typeface.NORMAL)
                 gravity = Gravity.CENTER
                 setTextColor(if (active) Color.WHITE else textMuted)
                 background = if (active) gradient(Color.rgb(49, 151, 255), Color.rgb(22, 91, 207), 18) else shape(Color.TRANSPARENT, 18)
                 setOnClickListener {
                     if (selectedTab != index) {
-                        selectedTab = index
-                        buildNav()
-                        renderTab()
+                        animate().alpha(.55f).setDuration(70).withEndAction {
+                            selectedTab = index
+                            buildNav()
+                            renderTab()
+                        }.start()
                     }
                 }
             }
@@ -130,7 +134,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = shape(color, 24, line)
             setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-            elevation = dp(2).toFloat()
+            elevation = dp(5).toFloat()
             addView(child, LinearLayout.LayoutParams(-1, -2))
         }
         parent.addView(wrapper, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
@@ -178,20 +182,21 @@ class MainActivity : Activity() {
         heading("Wordlet", "A little clarity, wherever you read.")
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = gradient(if (dark) Color.rgb(15, 69, 130) else Color.rgb(65, 164, 255), if (dark) Color.rgb(10, 39, 86) else Color.rgb(34, 112, 225), 26)
+            background = gradient(if (dark) Color.rgb(17, 71, 139) else Color.rgb(65, 166, 255), if (dark) Color.rgb(6, 27, 65) else Color.rgb(23, 105, 221), 26)
             setPadding(dp(20), dp(20), dp(20), dp(20))
+            elevation = dp(8).toFloat()
         }
         hero.addView(label("YOUR WORD COMPANION", 11f, Color.rgb(207, 232, 255), true))
         addSpace(hero, 10)
         hero.addView(label("Understand a word\nwithout losing your place.", 23f, Color.WHITE, true))
         addSpace(hero, 8)
-        hero.addView(label("Turn on the floating bubble, then tap it whenever a word catches your eye.", 13f, Color.rgb(224, 240, 255)))
+        hero.addView(label("Keep your place. Look up a word. Get straight back to what you were enjoying.", 13f, Color.rgb(224, 240, 255)))
         val on = FloatingService.running
         val toggle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = if (on) gradient(Color.rgb(25, 111, 222), Color.rgb(12, 67, 157), 18)
-                         else shape(Color.argb(34, 255, 255, 255), 18, Color.argb(105, 207, 233, 255))
+            background = if (on) gradient(Color.rgb(29, 129, 255), Color.rgb(9, 64, 159), 18)
+                         else shape(Color.argb(48, 5, 28, 69), 18, Color.argb(125, 207, 233, 255))
             setPadding(dp(14), dp(12), dp(15), dp(12))
             isClickable = true
             isFocusable = true
@@ -236,7 +241,7 @@ class MainActivity : Activity() {
             recentBlock.addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
         card(content, recentBlock, 16)
-        val note = label("Tip  ·  You can change appearance and bubble behaviour in Settings.", 12f, textMuted)
+        val note = label("A small helper that stays out of your way until you need it.", 12f, textMuted)
         note.setPadding(dp(3), dp(2), dp(3), dp(8))
         content.addView(note)
     }
@@ -273,13 +278,13 @@ class MainActivity : Activity() {
         val appearance = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         appearance.addView(label("Appearance", 17f, textMain, true))
         appearance.addView(label("Choose the look that's comfortable for you.", 13f, textMuted).apply { setPadding(0, dp(4), 0, dp(14)) })
-        val choices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = shape(surfaceAlt, 16); setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        val choices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = shape(surfaceAlt, 16, line); setPadding(dp(4), dp(4), dp(4), dp(4)) }
         listOf("☀  Light", "◐  Dark").forEachIndexed { index, title ->
             val active = dark == (index == 1)
             val choice = TextView(this).apply {
                 text = title; gravity = Gravity.CENTER; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (active) Color.WHITE else textMuted)
-                background = if (active) gradient(Color.rgb(54, 158, 255), Color.rgb(25, 99, 218), 13) else shape(Color.TRANSPARENT, 13)
+                background = if (active) gradient(Color.rgb(55, 164, 255), Color.rgb(24, 105, 229), 13) else shape(Color.TRANSPARENT, 13)
                 setPadding(dp(8), dp(13), dp(8), dp(13))
                 setOnClickListener {
                     dark = index == 1
@@ -294,14 +299,14 @@ class MainActivity : Activity() {
 
         val bubbleSettings = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         bubbleSettings.addView(label("Floating bubble", 17f, textMain, true))
-        bubbleSettings.addView(label("The bubble stays subtle while you read and brightens when you touch it.", 13f, textMuted).apply { setPadding(0, dp(5), 0, dp(12)) })
+        bubbleSettings.addView(label("Wordlet fades into the background while idle, then brightens when you touch it.", 13f, textMuted).apply { setPadding(0, dp(5), 0, dp(12)) })
         bubbleSettings.addView(label("Idle opacity   ·   Subtle", 13f, textMain, true))
         bubbleSettings.addView(label("Drag the bubble to reposition it. Tap to open the lookup panel.", 12f, textMuted).apply { setPadding(0, dp(6), 0, 0) })
         card(content, bubbleSettings)
 
         val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         about.addView(label("About Wordlet", 17f, textMain, true))
-        about.addView(label("A focused word lookup companion.\nVersion 1.1 · Personal build", 13f, textMuted).apply { setPadding(0, dp(7), 0, 0) })
+        about.addView(label("A focused word lookup companion.\nVersion 1.3 · Personal build", 13f, textMuted).apply { setPadding(0, dp(7), 0, 0) })
         card(content, about)
     }
 
