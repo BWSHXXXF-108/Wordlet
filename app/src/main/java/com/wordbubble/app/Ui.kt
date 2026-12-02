@@ -8,6 +8,9 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -135,18 +138,8 @@ fun Context.glassBg(p: Palette, radiusDp: Float): GradientDrawable {
     return d
 }
 
-fun Context.glassImg(p: Palette, resId: Int, fallbackRadiusDp: Float, alpha: Int): Drawable {
-    if (p.dark) {
-        try {
-            val d = getDrawable(resId)
-            if (d != null) {
-                val m = d.mutate()
-                m.alpha = alpha
-                return m
-            }
-        } catch (e: Exception) {
-        }
-    }
+fun Context.glassImg(p: Palette, fallbackRadiusDp: Float, alpha: Int): Drawable {
+    if (p.dark) return GlassDrawable(dpf(fallbackRadiusDp), dp(1).toFloat(), alpha)
     return glassBg(p, fallbackRadiusDp)
 }
 
@@ -167,6 +160,74 @@ fun Context.solidBg(color: Int, radiusDp: Float, strokeColor: Int = 0, strokeDp:
     return d
 }
 
+// Frosted glass: dark translucent base, soft frost sheen, one gentle blue glow, light-catching edge.
+class GlassDrawable(
+    private val radiusPx: Float,
+    private val strokePx: Float,
+    private var alphaInt: Int
+) : Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+
+    init {
+        edge.style = Paint.Style.STROKE
+        edge.strokeWidth = strokePx
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        val l = bounds.left.toFloat()
+        val t = bounds.top.toFloat()
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        if (w <= 0f || h <= 0f) return
+        rect.set(l + strokePx / 2f, t + strokePx / 2f, l + w - strokePx / 2f, t + h - strokePx / 2f)
+        fill.shader = LinearGradient(
+            l, t, l, t + h,
+            intArrayOf(0xB80F1D40.toInt(), 0xD0070E26.toInt()), null, Shader.TileMode.CLAMP
+        )
+        sheen.shader = LinearGradient(
+            l, t, l, t + h * 0.7f,
+            intArrayOf(0x22FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP
+        )
+        glow.shader = RadialGradient(
+            l + w * 0.2f, t + h * 1.1f, kotlin.math.max(w * 0.75f, h * 1.6f),
+            intArrayOf(0x612F7BFF, 0x002F7BFF), null, Shader.TileMode.CLAMP
+        )
+        edge.shader = LinearGradient(
+            l, t, l + w, t + h,
+            intArrayOf(0x80FFFFFF.toInt(), 0x14FFFFFF, 0x3DA8D4FF),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+    }
+
+    override fun draw(c: Canvas) {
+        if (rect.width() <= 0f) return
+        val r = min(radiusPx, min(rect.width(), rect.height()) / 2f)
+        fill.alpha = alphaInt
+        sheen.alpha = alphaInt
+        glow.alpha = alphaInt
+        edge.alpha = alphaInt
+        c.drawRoundRect(rect, r, r, fill)
+        c.drawRoundRect(rect, r, r, sheen)
+        c.drawRoundRect(rect, r, r, glow)
+        c.drawRoundRect(rect, r, r, edge)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        alphaInt = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 // ───────────────────────── background ─────────────────────────
 
 class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
@@ -178,6 +239,7 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
     private var wall: Bitmap? = null
     private val wallM = Matrix()
     private val wallPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val scrim = Paint()
 
     init {
         if (dark) {
@@ -187,6 +249,7 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
                 wall = null
             }
         }
+        scrim.color = 0x52000000
         grid.strokeWidth = 1f
         grid.color = if (dark) 0x09FFFFFF else 0x142F6BD6
     }
@@ -233,6 +296,7 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
         val wb = wall
         if (wb != null) {
             c.drawBitmap(wb, wallM, wallPaint)
+            c.drawRect(0f, 0f, w, h, scrim)
             return
         }
         c.drawRect(0f, 0f, w, h, g1)
@@ -765,16 +829,8 @@ class PillNav(
     private var index = 0
 
     init {
-        var navBg: Drawable? = null
         if (pal.dark) {
-            try {
-                navBg = ctx.getDrawable(R.drawable.nav_pill)
-            } catch (e: Exception) {
-                navBg = null
-            }
-        }
-        if (navBg != null) {
-            background = navBg
+            background = GlassDrawable(dpf(34f), dp(1).toFloat(), 255)
         } else {
             val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navTop, pal.navBottom))
             bg.cornerRadius = dpf(34f)

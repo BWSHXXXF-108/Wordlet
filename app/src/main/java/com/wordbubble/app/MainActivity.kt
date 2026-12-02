@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var pal: Palette
     private lateinit var frame: FrameLayout
     private lateinit var scroll: ScrollView
+    private lateinit var scrollParams: FrameLayout.LayoutParams
     private lateinit var content: LinearLayout
     private lateinit var nav: PillNav
     private lateinit var navParams: FrameLayout.LayoutParams
@@ -96,14 +97,19 @@ class MainActivity : Activity() {
         frame = FrameLayout(this)
         frame.addView(AuroraView(this, pal.dark), FrameLayout.LayoutParams(MATCH, MATCH))
 
-        scroll = ScrollView(this)
+        scroll = object : ScrollView(this) {
+            override fun getTopFadingEdgeStrength(): Float = 0f
+        }
+        scroll.isVerticalFadingEdgeEnabled = true
+        scroll.setFadingEdgeLength(dp(56))
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
         scroll.clipToPadding = false
         content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
         scroll.addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
-        frame.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        scrollParams = FrameLayout.LayoutParams(MATCH, MATCH)
+        frame.addView(scroll, scrollParams)
 
         nav = PillNav(
             this, pal,
@@ -133,7 +139,9 @@ class MainActivity : Activity() {
     }
 
     private fun applyInsets() {
-        scroll.setPadding(dp(20), insetTop + dp(10), dp(20), insetBottom + dp(112))
+        scroll.setPadding(dp(20), insetTop + dp(10), dp(20), 0)
+        scrollParams.bottomMargin = insetBottom + dp(14) + dp(68) + dp(6)
+        scroll.layoutParams = scrollParams
         navParams.bottomMargin = insetBottom + dp(14)
         nav.layoutParams = navParams
     }
@@ -157,6 +165,7 @@ class MainActivity : Activity() {
             1 -> buildHistory()
             else -> buildSettings()
         }
+        content.addView(View(this), lp(MATCH, dp(28)))
         scroll.scrollTo(0, 0)
         if (animate) {
             for (i in 0 until content.childCount) {
@@ -196,7 +205,7 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = glassImg(pal, R.drawable.glass_card, 22f, 235)
+        c.background = glassImg(pal, 22f, 255)
         c.setPadding(dp(18), dp(18), dp(18), dp(18))
         return c
     }
@@ -358,7 +367,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.background = glassImg(pal, R.drawable.glass_card, 18f, 200)
+        row.background = glassImg(pal, 18f, 235)
         row.setPadding(dp(16), dp(12), dp(12), dp(12))
 
         val texts = LinearLayout(this)
