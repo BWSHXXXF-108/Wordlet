@@ -1,9 +1,3 @@
-WORDLET 1.3 — DESIGN REFRESH
-
-- Refined light theme with a brighter ice-blue tint and clearer blue accents.
-- Refined dark theme with deep midnight/royal-blue surfaces and brighter blue edge contrast.
-- Updated cards, navigation surface, elevation and interaction transitions.
-- Replaced the square launcher image in the floating overlay with a purpose-drawn circular Wordlet orb.
-- Kept the floating bubble draggable, auto-dimming while idle and brightening on touch.
-- Kept the search overlay, Google definition search and saved-word history behaviour intact.
-- Updated app version to 1.3 (versionCode 4).
+v2.0 - Full UI redesign: dark blue glass theme, animated power button,
+circular logo bubble with edge snapping, glass search window,
+Home / History / Settings with theme, bubble size and opacity options.

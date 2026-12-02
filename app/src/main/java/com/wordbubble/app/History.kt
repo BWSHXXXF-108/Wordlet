@@ -53,4 +53,8 @@ object History {
         list.removeAll { it.word == word }
         save(ctx, list)
     }
+
+    fun clear(ctx: Context) {
+        save(ctx, emptyList())
+    }
 }

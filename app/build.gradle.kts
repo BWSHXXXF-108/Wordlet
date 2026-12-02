@@ -11,8 +11,8 @@ android {
         applicationId = "com.wordbubble.app"
         minSdk = 26
         targetSdk = 33
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 10
+        versionName = "2.0"
     }
 
     buildTypes {

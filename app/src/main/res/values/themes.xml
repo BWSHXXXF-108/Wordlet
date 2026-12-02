@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WordletV2" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF050C22</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#FF030713</item>
+        <item name="android:colorAccent">#FF3D8BFF</item>
+        <item name="android:textColorHighlight">#663D8BFF</item>
+    </style>
+</resources>

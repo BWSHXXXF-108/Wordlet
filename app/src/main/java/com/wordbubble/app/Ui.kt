@@ -1,0 +1,770 @@
+package com.wordbubble.app
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.min
+import kotlin.math.sin
+
+// ───────────────────────── helpers ─────────────────────────
+
+fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density
+fun View.dp(v: Int): Int = context.dp(v)
+fun View.dpf(v: Float): Float = context.dpf(v)
+
+fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+fun withAlpha(color: Int, alpha: Float): Int =
+    Color.argb((alpha.coerceIn(0f, 1f) * 255f).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+
+fun lerpColor(a: Int, b: Int, t: Float): Int = Color.argb(
+    lerp(Color.alpha(a).toFloat(), Color.alpha(b).toFloat(), t).toInt(),
+    lerp(Color.red(a).toFloat(), Color.red(b).toFloat(), t).toInt(),
+    lerp(Color.green(a).toFloat(), Color.green(b).toFloat(), t).toInt(),
+    lerp(Color.blue(a).toFloat(), Color.blue(b).toFloat(), t).toInt()
+)
+
+fun pressFx(v: View, scale: Float = 0.96f) {
+    v.setOnTouchListener { view, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> view.animate().scaleX(scale).scaleY(scale).setDuration(80).start()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                view.animate().scaleX(1f).scaleY(1f).setDuration(170).start()
+        }
+        false
+    }
+}
+
+// ───────────────────────── preferences ─────────────────────────
+
+object Prefs {
+    const val MODE_DARK = 0
+    const val MODE_LIGHT = 1
+    const val MODE_AUTO = 2
+
+    fun sp(ctx: Context) = ctx.getSharedPreferences("wordlet_prefs", Context.MODE_PRIVATE)
+
+    fun themeMode(ctx: Context): Int = sp(ctx).getInt("theme_mode", MODE_DARK)
+    fun setThemeMode(ctx: Context, v: Int) = sp(ctx).edit().putInt("theme_mode", v).apply()
+
+    fun idleLevel(ctx: Context): Int = sp(ctx).getInt("idle_level", 1).coerceIn(0, 2)
+    fun setIdleLevel(ctx: Context, v: Int) = sp(ctx).edit().putInt("idle_level", v).apply()
+
+    fun sizeLevel(ctx: Context): Int = sp(ctx).getInt("size_level", 1).coerceIn(0, 2)
+    fun setSizeLevel(ctx: Context, v: Int) = sp(ctx).edit().putInt("size_level", v).apply()
+
+    fun idleAlpha(ctx: Context): Float = floatArrayOf(0.28f, 0.45f, 0.75f)[idleLevel(ctx)]
+    fun bubbleDp(ctx: Context): Int = intArrayOf(46, 54, 62)[sizeLevel(ctx)]
+
+    fun isDark(ctx: Context): Boolean = when (themeMode(ctx)) {
+        MODE_LIGHT -> false
+        MODE_AUTO ->
+            (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        else -> true
+    }
+}
+
+// ───────────────────────── palette ─────────────────────────
+
+class Palette(val dark: Boolean) {
+    val bgTop = if (dark) 0xFF050C22.toInt() else 0xFFF3F9FF.toInt()
+    val bgMid = if (dark) 0xFF040A1B.toInt() else 0xFFE2EFFF.toInt()
+    val bgBottom = if (dark) 0xFF030713.toInt() else 0xFFCFE3FF.toInt()
+
+    val text = if (dark) 0xFFF2F7FF.toInt() else 0xFF0A1B3D.toInt()
+    val textSoft = if (dark) 0xFFA9BCDD.toInt() else 0xFF48628C.toInt()
+    val textFaint = if (dark) 0xFF6F86AD.toInt() else 0xFF7A93B8.toInt()
+
+    val accent = if (dark) 0xFF3D8BFF.toInt() else 0xFF1D6BFF.toInt()
+    val accentBright = if (dark) 0xFF7CC4FF.toInt() else 0xFF2F8CFF.toInt()
+    val accentDeep = 0xFF1448D6.toInt()
+
+    val cardTop = if (dark) 0x1CFFFFFF else 0xCCFFFFFF.toInt()
+    val cardBottom = if (dark) 0x08FFFFFF else 0x88FFFFFF.toInt()
+    val cardStroke = if (dark) 0x26FFFFFF else 0x557AA7E8
+    val chip = if (dark) 0x14FFFFFF else 0x1A2F6BD6
+
+    val navTop = if (dark) 0x30182A55 else 0xCCFFFFFF.toInt()
+    val navBottom = if (dark) 0x500A1230 else 0x99EAF3FF.toInt()
+    val navStroke = if (dark) 0x33FFFFFF else 0x667AA7E8
+    val navThumbTop = if (dark) 0x40FFFFFF else 0xFFFFFFFF.toInt()
+    val navThumbBottom = if (dark) 0x1A5AA0FF else 0xCCDDEBFF.toInt()
+    val navThumbStroke = if (dark) 0x4D9CCBFF else 0x806FA4F0
+    val navActive = if (dark) 0xFFFFFFFF.toInt() else 0xFF1448D6.toInt()
+
+    val panelTop = if (dark) 0xFF0C1B3F.toInt() else 0xFFF8FBFF.toInt()
+    val panelBottom = if (dark) 0xFF050C22.toInt() else 0xFFE4F0FF.toInt()
+    val panelStroke = if (dark) 0x663D8BFF else 0x777AA7E8
+
+    val good = 0xFF3DDC97.toInt()
+    val danger = if (dark) 0xFFFF7A8C.toInt() else 0xFFE5384F.toInt()
+}
+
+fun Context.glassBg(p: Palette, radiusDp: Float): GradientDrawable {
+    val d = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(p.cardTop, p.cardBottom))
+    d.cornerRadius = dpf(radiusDp)
+    d.setStroke(dp(1), p.cardStroke)
+    return d
+}
+
+fun Context.accentBg(radiusDp: Float): GradientDrawable {
+    val d = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(0xFF52A8FF.toInt(), 0xFF1F5BFF.toInt())
+    )
+    d.cornerRadius = dpf(radiusDp)
+    return d
+}
+
+fun Context.solidBg(color: Int, radiusDp: Float, strokeColor: Int = 0, strokeDp: Int = 0): GradientDrawable {
+    val d = GradientDrawable()
+    d.setColor(color)
+    d.cornerRadius = dpf(radiusDp)
+    if (strokeDp > 0) d.setStroke(dp(strokeDp), strokeColor)
+    return d
+}
+
+// ───────────────────────── background ─────────────────────────
+
+class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
+    private val base = Paint()
+    private val g1 = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val g2 = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val g3 = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val grid = Paint()
+
+    init {
+        grid.strokeWidth = 1f
+        grid.color = if (dark) 0x09FFFFFF else 0x142F6BD6
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        val fw = w.toFloat()
+        val fh = h.toFloat()
+        val p = Palette(dark)
+        base.shader = LinearGradient(
+            0f, 0f, 0f, fh,
+            intArrayOf(p.bgTop, p.bgMid, p.bgBottom), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        val c1 = if (dark) 0xFF2F6BFF.toInt() else 0xFF6FB1FF.toInt()
+        g1.shader = RadialGradient(
+            fw * 0.92f, fh * 0.02f, fw * 1.2f,
+            intArrayOf(withAlpha(c1, if (dark) 0.62f else 0.80f), withAlpha(c1, if (dark) 0.20f else 0.28f), withAlpha(c1, 0f)),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+        val c2 = if (dark) 0xFF1E46D8.toInt() else 0xFF8CC1FF.toInt()
+        g2.shader = RadialGradient(
+            0f, fh * 0.46f, fw * 0.95f,
+            intArrayOf(withAlpha(c2, if (dark) 0.30f else 0.50f), withAlpha(c2, 0f)),
+            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+        )
+        val c3 = if (dark) 0xFF2A7BFF.toInt() else 0xFF7DB4FF.toInt()
+        g3.shader = RadialGradient(
+            fw, fh * 1.02f, fw * 1.0f,
+            intArrayOf(withAlpha(c3, if (dark) 0.30f else 0.55f), withAlpha(c3, 0f)),
+            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+        )
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        c.drawRect(0f, 0f, w, h, base)
+        c.drawRect(0f, 0f, w, h, g1)
+        c.drawRect(0f, 0f, w, h, g2)
+        c.drawRect(0f, 0f, w, h, g3)
+        val step = dpf(44f)
+        var x = 0f
+        while (x < w) {
+            c.drawLine(x, 0f, x, h, grid)
+            x += step
+        }
+        var y = 0f
+        while (y < h) {
+            c.drawLine(0f, y, w, y, grid)
+            y += step
+        }
+    }
+}
+
+// ───────────────────────── icons ─────────────────────────
+
+enum class Ico { HOME, HISTORY, SETTINGS, SEARCH, CLOSE, ARROW }
+
+class IconView(ctx: Context, private val ico: Ico) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    var tint: Int = Color.WHITE
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    init {
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun onDraw(c: Canvas) {
+        val sc = min(width, height) / 24f
+        paint.color = tint
+        paint.strokeWidth = 1.9f
+        c.save()
+        c.translate((width - 24f * sc) / 2f, (height - 24f * sc) / 2f)
+        c.scale(sc, sc)
+        when (ico) {
+            Ico.HOME -> {
+                path.reset()
+                path.moveTo(3.5f, 11f); path.lineTo(12f, 3.8f); path.lineTo(20.5f, 11f)
+                c.drawPath(path, paint)
+                path.reset()
+                path.moveTo(5.8f, 9.6f); path.lineTo(5.8f, 19.5f); path.lineTo(10f, 19.5f)
+                path.lineTo(10f, 14.2f); path.lineTo(14f, 14.2f); path.lineTo(14f, 19.5f)
+                path.lineTo(18.2f, 19.5f); path.lineTo(18.2f, 9.6f)
+                c.drawPath(path, paint)
+            }
+            Ico.HISTORY -> {
+                c.drawCircle(12f, 12f, 8.4f, paint)
+                path.reset()
+                path.moveTo(12f, 7.2f); path.lineTo(12f, 12f); path.lineTo(15.4f, 14f)
+                c.drawPath(path, paint)
+            }
+            Ico.SETTINGS -> {
+                c.drawLine(4f, 8f, 6.8f, 8f, paint)
+                c.drawLine(11.2f, 8f, 20f, 8f, paint)
+                c.drawCircle(9f, 8f, 2.2f, paint)
+                c.drawLine(4f, 16f, 12.8f, 16f, paint)
+                c.drawLine(17.2f, 16f, 20f, 16f, paint)
+                c.drawCircle(15f, 16f, 2.2f, paint)
+            }
+            Ico.SEARCH -> {
+                c.drawCircle(10.5f, 10.5f, 6.2f, paint)
+                c.drawLine(15.2f, 15.2f, 20f, 20f, paint)
+            }
+            Ico.CLOSE -> {
+                c.drawLine(6f, 6f, 18f, 18f, paint)
+                c.drawLine(18f, 6f, 6f, 18f, paint)
+            }
+            Ico.ARROW -> {
+                c.drawLine(5f, 12f, 19f, 12f, paint)
+                path.reset()
+                path.moveTo(13f, 6f); path.lineTo(19f, 12f); path.lineTo(13f, 18f)
+                c.drawPath(path, paint)
+            }
+        }
+        c.restore()
+    }
+}
+
+// ───────────────────────── logo (real launcher artwork, true circle for the bubble) ─────────────────────────
+
+class LogoView(ctx: Context, private val circle: Boolean, private val ring: Boolean) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var bmp: Bitmap? = null
+    private var hasShader = false
+
+    init {
+        try {
+            val d = ctx.getDrawable(R.mipmap.ic_launcher)
+            if (d != null) {
+                val sz = 384
+                val b = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val cv = Canvas(b)
+                d.setBounds(0, 0, sz, sz)
+                d.draw(cv)
+                bmp = b
+            }
+        } catch (e: Exception) {
+            bmp = null
+        }
+        paint.color = 0xFF2563EB.toInt()
+        ringPaint.style = Paint.Style.STROKE
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        val pad = if (ring) dpf(6f) else 0f
+        val size = min(w, h).toFloat() - pad * 2f
+        val b = bmp
+        if (b != null && size > 0f) {
+            val zoom = if (circle) 1.16f else 1.0f
+            val sc = size * zoom / b.width
+            val m = Matrix()
+            m.setScale(sc, sc)
+            m.postTranslate((w - b.width * sc) / 2f, (h - b.height * sc) / 2f)
+            val sh = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            sh.setLocalMatrix(m)
+            paint.shader = sh
+            hasShader = true
+        }
+        if (ring) {
+            val r = min(w, h) / 2f
+            val inner = ((r - pad * 0.9f) / r).coerceIn(0.2f, 0.95f)
+            val glow = 0xFF4DA8FF.toInt()
+            haloPaint.shader = RadialGradient(
+                w / 2f, h / 2f, r,
+                intArrayOf(withAlpha(glow, 0f), withAlpha(glow, 0.55f), withAlpha(glow, 0f)),
+                floatArrayOf(inner - 0.05f, inner, 1f), Shader.TileMode.CLAMP
+            )
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val pad = if (ring) dpf(6f) else 0f
+        val half = min(w, h) / 2f
+        if (ring) c.drawCircle(w / 2f, h / 2f, half, haloPaint)
+        if (circle) {
+            c.drawCircle(w / 2f, h / 2f, half - pad, paint)
+        } else {
+            val rad = (w - pad * 2f) * 0.26f
+            c.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, paint)
+        }
+        if (ring) {
+            ringPaint.color = withAlpha(0xFF9ADBFF.toInt(), 0.6f)
+            ringPaint.strokeWidth = dpf(1.2f)
+            c.drawCircle(w / 2f, h / 2f, half - pad, ringPaint)
+        }
+    }
+}
+
+// ───────────────────────── the power button ─────────────────────────
+
+class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
+    var onTap: (() -> Unit)? = null
+
+    private var lit = 0f
+    private var phase = 0f
+    private var burst = -1f
+    private var isOnState = false
+    private var litAnim: ValueAnimator? = null
+    private var burstAnim: ValueAnimator? = null
+    private val loop: ValueAnimator = ValueAnimator.ofFloat(0f, 1f)
+
+    private val face = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val comet = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringRect = RectF()
+    private val glyphRect = RectF()
+    private var cx = 0f
+    private var cy = 0f
+    private var s = 0f
+
+    init {
+        line.style = Paint.Style.STROKE
+        arcPaint.style = Paint.Style.STROKE
+        arcPaint.strokeCap = Paint.Cap.ROUND
+        comet.style = Paint.Style.STROKE
+        comet.strokeCap = Paint.Cap.ROUND
+        glyph.style = Paint.Style.STROKE
+        glyph.strokeCap = Paint.Cap.ROUND
+        loop.duration = 3600
+        loop.repeatCount = ValueAnimator.INFINITE
+        loop.interpolator = LinearInterpolator()
+        loop.addUpdateListener {
+            phase = it.animatedValue as Float
+            invalidate()
+        }
+        contentDescription = "Turn the floating bubble on or off"
+    }
+
+    fun setOn(on: Boolean, animate: Boolean) {
+        val changed = on != isOnState
+        isOnState = on
+        val target = if (on) 1f else 0f
+        litAnim?.cancel()
+        if (!animate) {
+            lit = target
+            if (on) startLoop() else loop.cancel()
+            invalidate()
+            return
+        }
+        if (!changed) return
+        val a = ValueAnimator.ofFloat(lit, target)
+        a.duration = if (on) 800L else 650L
+        a.interpolator = DecelerateInterpolator()
+        a.addUpdateListener {
+            lit = it.animatedValue as Float
+            if (!isOnState && lit <= 0.003f) {
+                lit = 0f
+                loop.cancel()
+            }
+            invalidate()
+        }
+        litAnim = a
+        if (on) {
+            startLoop()
+            val b = ValueAnimator.ofFloat(0f, 1f)
+            b.duration = 1000L
+            b.interpolator = DecelerateInterpolator(1.4f)
+            b.addUpdateListener {
+                val v = it.animatedValue as Float
+                burst = if (v >= 1f) -1f else v
+                invalidate()
+            }
+            burstAnim?.cancel()
+            burstAnim = b
+            b.start()
+        }
+        a.start()
+    }
+
+    private fun startLoop() {
+        if (!loop.isStarted && isAttachedToWindow) loop.start()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (lit > 0f) startLoop()
+    }
+
+    override fun onDetachedFromWindow() {
+        loop.cancel()
+        litAnim?.cancel()
+        burstAnim?.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != View.VISIBLE) loop.cancel() else if (lit > 0f) startLoop()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        cx = w / 2f
+        cy = h / 2f
+        s = min(w, h).toFloat()
+        val discR = s * 0.30f
+        face.shader = RadialGradient(
+            cx - discR * 0.25f, cy - discR * 0.35f, discR * 1.5f,
+            intArrayOf(
+                if (pal.dark) 0xFF1A2E55.toInt() else 0xFFFFFFFF.toInt(),
+                if (pal.dark) 0xFF060C1F.toInt() else 0xFFD3E6FF.toInt()
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        val gc = if (pal.dark) 0xFF2F7BFF.toInt() else 0xFF3D8BFF.toInt()
+        halo.shader = RadialGradient(
+            cx, cy, s * 0.5f,
+            intArrayOf(withAlpha(gc, 0f), withAlpha(gc, 0.36f), withAlpha(gc, 0.20f), withAlpha(gc, 0f)),
+            floatArrayOf(0f, 0.58f, 0.72f, 1f), Shader.TileMode.CLAMP
+        )
+        comet.shader = SweepGradient(
+            cx, cy,
+            intArrayOf(0x002FA8FF, 0xFFA8E6FF.toInt(), 0xFFA8E6FF.toInt()),
+            floatArrayOf(0f, 0.6f, 1f)
+        )
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (s <= 0f) return
+        val t = phase * 6.2831855f
+        val amp = if (lit > 0f) 0.88f + 0.12f * sin(t) + 0.03f * sin(t * 6f) else 1f
+        val discR = s * 0.30f
+        val ringR = s * 0.345f
+        val ringW = s * 0.022f
+        val glowC = 0xFF5CB8FF.toInt()
+
+        if (lit > 0f) {
+            halo.alpha = (255f * lit * amp * 0.95f).toInt().coerceIn(0, 255)
+            c.drawCircle(cx, cy, s * 0.5f, halo)
+        }
+        if (burst >= 0f) {
+            line.color = withAlpha(0xFF8FD6FF.toInt(), (1f - burst) * 0.7f)
+            line.strokeWidth = ringW * (1.7f - burst)
+            c.drawCircle(cx, cy, lerp(ringR, s * 0.5f, burst), line)
+        }
+        if (lit > 0f) {
+            for (i in 1..4) {
+                line.color = withAlpha(glowC, 0.17f * lit * amp / i)
+                line.strokeWidth = ringW + s * 0.014f * i * 2f
+                c.drawCircle(cx, cy, ringR, line)
+            }
+        }
+
+        c.drawCircle(cx, cy, discR, face)
+        line.color = if (pal.dark) 0x1AFFFFFF else 0x332F6BD6
+        line.strokeWidth = dpf(1f)
+        c.drawCircle(cx, cy, discR, line)
+
+        val offRing = if (pal.dark) 0xFF1C2F5C.toInt() else 0xFFB7CCEE.toInt()
+        val onRing = if (pal.dark) 0xFF6CC0FF.toInt() else 0xFF2F8CFF.toInt()
+        line.color = lerpColor(offRing, onRing, lit)
+        line.strokeWidth = ringW
+        c.drawCircle(cx, cy, ringR, line)
+
+        if (lit > 0f) {
+            ringRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
+            arcPaint.color = withAlpha(0xFFC4EEFF.toInt(), 0.9f * lit * amp)
+            arcPaint.strokeWidth = ringW * 1.2f
+            c.drawArc(ringRect, -122f, 64f, false, arcPaint)
+            c.drawArc(ringRect, 58f, 64f, false, arcPaint)
+
+            comet.strokeWidth = ringW * 0.9f
+            comet.alpha = (255f * lit * 0.8f).toInt().coerceIn(0, 255)
+            c.save()
+            c.rotate(phase * 360f, cx, cy)
+            c.drawArc(ringRect, 0f, 215f, false, comet)
+            comet.alpha = (255f * lit * 0.42f).toInt().coerceIn(0, 255)
+            c.rotate(180f, cx, cy)
+            c.drawArc(ringRect, 0f, 215f, false, comet)
+            c.restore()
+        }
+
+        val gR = s * 0.105f
+        glyphRect.set(cx - gR, cy - gR, cx + gR, cy + gR)
+        val offGlyph = if (pal.dark) 0xFF4F6AA3.toInt() else 0xFF7F9AC4.toInt()
+        if (lit > 0f) {
+            glyph.color = withAlpha(0xFF7CC4FF.toInt(), 0.32f * lit * amp)
+            glyph.strokeWidth = s * 0.075f
+            c.drawArc(glyphRect, -50f, 280f, false, glyph)
+            c.drawLine(cx, cy - gR * 1.18f, cx, cy - gR * 0.12f, glyph)
+        }
+        glyph.color = lerpColor(offGlyph, 0xFFFFFFFF.toInt(), lit)
+        glyph.strokeWidth = s * 0.030f
+        c.drawArc(glyphRect, -50f, 280f, false, glyph)
+        c.drawLine(cx, cy - gR * 1.18f, cx, cy - gR * 0.12f, glyph)
+    }
+
+    private fun inside(e: MotionEvent): Boolean {
+        val dx = e.x - cx
+        val dy = e.y - cy
+        return dx * dx + dy * dy <= (s * 0.5f) * (s * 0.5f)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!inside(e)) return false
+                animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(2.2f)).start()
+                if (inside(e)) {
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onTap?.invoke()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+                return true
+            }
+        }
+        return super.onTouchEvent(e)
+    }
+}
+
+// ───────────────────────── sliding segmented control ─────────────────────────
+
+class Segmented(
+    ctx: Context,
+    private val pal: Palette,
+    private val labels: List<String>,
+    selected: Int,
+    private val onSelect: (Int) -> Unit
+) : FrameLayout(ctx) {
+    private val thumb = View(ctx)
+    private val tvs = ArrayList<TextView>()
+    private var index = selected
+
+    init {
+        background = ctx.solidBg(pal.chip, 16f, pal.cardStroke, 1)
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        thumb.background = ctx.accentBg(13f)
+        addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        val row = LinearLayout(ctx)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (i in labels.indices) {
+            val tv = TextView(ctx)
+            tv.text = labels[i]
+            tv.textSize = 13f
+            tv.gravity = Gravity.CENTER
+            tv.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            tv.setPadding(0, dp(11), 0, dp(11))
+            tv.setOnClickListener { pick(i) }
+            row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            tvs.add(tv)
+        }
+        addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        paintLabels()
+    }
+
+    private fun paintLabels() {
+        for (i in tvs.indices) {
+            tvs[i].setTextColor(if (i == index) Color.WHITE else pal.textSoft)
+        }
+    }
+
+    private fun pick(i: Int) {
+        if (i == index) return
+        index = i
+        paintLabels()
+        moveThumb(true)
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        onSelect(i)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        moveThumb(false)
+    }
+
+    private fun moveThumb(animate: Boolean) {
+        val inner = width - paddingLeft - paddingRight
+        if (inner <= 0) return
+        val segW = inner / labels.size
+        val lp = thumb.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != segW) {
+            lp.width = segW
+            thumb.layoutParams = lp
+        }
+        val target = (segW * index).toFloat()
+        if (animate) {
+            thumb.animate().translationX(target).setDuration(280).setInterpolator(DecelerateInterpolator(1.6f)).start()
+        } else {
+            thumb.animate().cancel()
+            thumb.translationX = target
+        }
+    }
+}
+
+// ───────────────────────── floating glass tab bar ─────────────────────────
+
+class PillNav(
+    ctx: Context,
+    private val pal: Palette,
+    private val labels: List<String>,
+    private val icons: List<Ico>,
+    private val onSelect: (Int) -> Unit
+) : FrameLayout(ctx) {
+    private val thumb = View(ctx)
+    private val iconViews = ArrayList<IconView>()
+    private val texts = ArrayList<TextView>()
+    private var index = 0
+
+    init {
+        val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navTop, pal.navBottom))
+        bg.cornerRadius = dpf(34f)
+        bg.setStroke(dp(1), pal.navStroke)
+        background = bg
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+
+        val tb = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navThumbTop, pal.navThumbBottom))
+        tb.cornerRadius = dpf(28f)
+        tb.setStroke(dp(1), pal.navThumbStroke)
+        thumb.background = tb
+        addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val row = LinearLayout(ctx)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (i in labels.indices) {
+            val item = LinearLayout(ctx)
+            item.orientation = LinearLayout.VERTICAL
+            item.gravity = Gravity.CENTER
+            val ic = IconView(ctx, icons[i])
+            item.addView(ic, LinearLayout.LayoutParams(dp(22), dp(22)))
+            val tx = TextView(ctx)
+            tx.text = labels[i]
+            tx.textSize = 10.5f
+            tx.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            tx.setPadding(0, dp(2), 0, 0)
+            item.addView(tx, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            item.setOnClickListener { select(i) }
+            row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            iconViews.add(ic)
+            texts.add(tx)
+        }
+        addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        paintItems(false)
+    }
+
+    fun setSelectedSilently(i: Int) {
+        index = i
+        paintItems(false)
+        moveThumb(false)
+    }
+
+    private fun select(i: Int) {
+        if (i == index) return
+        index = i
+        paintItems(true)
+        moveThumb(true)
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        onSelect(i)
+    }
+
+    private fun paintItems(animate: Boolean) {
+        for (i in iconViews.indices) {
+            val active = i == index
+            val col = if (active) pal.navActive else pal.textFaint
+            iconViews[i].tint = col
+            texts[i].setTextColor(col)
+            val sc = if (active) 1.12f else 1f
+            if (animate) iconViews[i].animate().scaleX(sc).scaleY(sc).setDuration(220).start()
+            else {
+                iconViews[i].scaleX = sc
+                iconViews[i].scaleY = sc
+            }
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        moveThumb(false)
+    }
+
+    private fun moveThumb(animate: Boolean) {
+        val inner = width - paddingLeft - paddingRight
+        if (inner <= 0) return
+        val segW = inner / labels.size
+        val lp = thumb.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != segW) {
+            lp.width = segW
+            thumb.layoutParams = lp
+        }
+        val target = (segW * index).toFloat()
+        if (animate) {
+            thumb.animate().translationX(target).setDuration(320).setInterpolator(DecelerateInterpolator(1.8f)).start()
+        } else {
+            thumb.animate().cancel()
+            thumb.translationX = target
+        }
+    }
+}

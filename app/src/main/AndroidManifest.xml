@@ -8,10 +8,9 @@
 
     <application
         android:allowBackup="true"
-        android:label="Wordlet"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:label="Wordlet"
+        android:theme="@style/Theme.WordletV2">
 
         <activity
             android:name=".MainActivity"
