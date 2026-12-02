@@ -25,8 +25,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebChromeClient
@@ -409,7 +412,7 @@ class FloatingService : Service() {
         )
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         lp.y = dp(28)
-        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
 
         panel = root
         panelParams = lp
@@ -450,6 +453,7 @@ class FloatingService : Service() {
             val p = panel
             if (p != null) {
                 p.animate().cancel()
+                p.setLayerType(View.LAYER_TYPE_NONE, null)
                 try {
                     wm.removeView(p)
                 } catch (e: Exception) {
@@ -463,16 +467,28 @@ class FloatingService : Service() {
         val lp = panelParams ?: return
         if (!panelShown) {
             try {
+                p.animate().cancel()
                 p.alpha = 0f
-                p.scaleX = 0.96f
-                p.scaleY = 0.96f
-                p.translationY = -dpf(10f)
+                p.scaleX = 0.14f
+                p.scaleY = 0.14f
+                p.translationY = 0f
                 wm.addView(p, lp)
                 panelShown = true
-                p.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setDuration(220).setInterpolator(DecelerateInterpolator(1.5f)).start()
                 handler.removeCallbacks(fadeRunnable)
-                bubble?.visibility = View.INVISIBLE
+                p.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        p.viewTreeObserver.removeOnPreDrawListener(this)
+                        aimAtBubble(p)
+                        bubble?.visibility = View.INVISIBLE
+                        p.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        p.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setDuration(300)
+                            .setInterpolator(DecelerateInterpolator(1.8f))
+                            .withEndAction { p.setLayerType(View.LAYER_TYPE_NONE, null) }
+                            .start()
+                        return true
+                    }
+                })
             } catch (e: Exception) {
                 stopSelf()
                 return
@@ -490,21 +506,58 @@ class FloatingService : Service() {
         }
     }
 
+    // Point the zoom at the centre of the bubble so the window grows from / shrinks into it.
+    private fun aimAtBubble(p: View) {
+        val sx = p.scaleX
+        val sy = p.scaleY
+        p.scaleX = 1f
+        p.scaleY = 1f
+        val pl = IntArray(2)
+        p.getLocationOnScreen(pl)
+        val b = bubble
+        if (b != null && b.width > 0) {
+            val bl = IntArray(2)
+            b.getLocationOnScreen(bl)
+            p.pivotX = bl[0] + b.width / 2f - pl[0]
+            p.pivotY = bl[1] + b.height / 2f - pl[1]
+        } else {
+            p.pivotX = p.width / 2f
+            p.pivotY = p.height / 2f
+        }
+        p.scaleX = sx
+        p.scaleY = sy
+    }
+
     private fun hidePanel() {
         val p = panel
         if (!panelShown || p == null || closing) return
         hideKeyboard()
         closing = true
-        p.animate().alpha(0f).scaleX(0.97f).scaleY(0.97f).translationY(-dpf(8f))
-            .setDuration(150).withEndAction {
+        aimAtBubble(p)
+        p.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        p.animate().alpha(0f).scaleX(0.14f).scaleY(0.14f)
+            .setDuration(240)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
                 try {
                     wm.removeView(p)
                 } catch (e: Exception) {
                 }
+                p.setLayerType(View.LAYER_TYPE_NONE, null)
+                p.alpha = 1f
+                p.scaleX = 1f
+                p.scaleY = 1f
                 panelShown = false
                 closing = false
-                bubble?.visibility = View.VISIBLE
-                bubble?.alpha = 1f
+                val b = bubble
+                if (b != null) {
+                    b.visibility = View.VISIBLE
+                    b.alpha = 1f
+                    b.scaleX = 0.6f
+                    b.scaleY = 0.6f
+                    b.animate().scaleX(1f).scaleY(1f).setDuration(240)
+                        .setInterpolator(OvershootInterpolator(2f)).start()
+                }
                 scheduleFade()
             }.start()
     }
