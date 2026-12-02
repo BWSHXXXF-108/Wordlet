@@ -115,7 +115,7 @@ class Palette(val dark: Boolean) {
     val navStroke = if (dark) 0x33FFFFFF else 0x667AA7E8
     val navThumbTop = if (dark) 0x40FFFFFF else 0xFFFFFFFF.toInt()
     val navThumbBottom = if (dark) 0x1A5AA0FF else 0xCCDDEBFF.toInt()
-    val navThumbStroke = if (dark) 0x4D9CCBFF else 0x806FA4F0
+    val navThumbStroke = if (dark) 0x4D9CCBFF else 0x806FA4F0.toInt()
     val navActive = if (dark) 0xFFFFFFFF.toInt() else 0xFF1448D6.toInt()
 
     val panelTop = if (dark) 0xFF0C1B3F.toInt() else 0xFFF8FBFF.toInt()
