@@ -1,3 +1,2 @@
-v2.0 - Full UI redesign: dark blue glass theme, animated power button,
-circular logo bubble with edge snapping, glass search window,
-Home / History / Settings with theme, bubble size and opacity options.
+v2.1 - Real glass assets: aurora wallpaper, glowing power button, glass cards and nav bar.
+v2.0 - Full UI redesign.

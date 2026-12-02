@@ -196,7 +196,7 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = glassBg(pal, 22f)
+        c.background = glassImg(pal, R.drawable.glass_card, 22f, 235)
         c.setPadding(dp(18), dp(18), dp(18), dp(18))
         return c
     }
@@ -358,7 +358,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.background = glassBg(pal, 18f)
+        row.background = glassImg(pal, R.drawable.glass_card, 18f, 200)
         row.setPadding(dp(16), dp(12), dp(12), dp(12))
 
         val texts = LinearLayout(this)

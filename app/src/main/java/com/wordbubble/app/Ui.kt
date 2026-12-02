@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -16,6 +17,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -133,6 +135,21 @@ fun Context.glassBg(p: Palette, radiusDp: Float): GradientDrawable {
     return d
 }
 
+fun Context.glassImg(p: Palette, resId: Int, fallbackRadiusDp: Float, alpha: Int): Drawable {
+    if (p.dark) {
+        try {
+            val d = getDrawable(resId)
+            if (d != null) {
+                val m = d.mutate()
+                m.alpha = alpha
+                return m
+            }
+        } catch (e: Exception) {
+        }
+    }
+    return glassBg(p, fallbackRadiusDp)
+}
+
 fun Context.accentBg(radiusDp: Float): GradientDrawable {
     val d = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
@@ -158,8 +175,18 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
     private val g2 = Paint(Paint.ANTI_ALIAS_FLAG)
     private val g3 = Paint(Paint.ANTI_ALIAS_FLAG)
     private val grid = Paint()
+    private var wall: Bitmap? = null
+    private val wallM = Matrix()
+    private val wallPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     init {
+        if (dark) {
+            try {
+                wall = BitmapFactory.decodeResource(ctx.resources, R.drawable.bg_aurora)
+            } catch (e: Exception) {
+                wall = null
+            }
+        }
         grid.strokeWidth = 1f
         grid.color = if (dark) 0x09FFFFFF else 0x142F6BD6
     }
@@ -168,6 +195,12 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
         super.onSizeChanged(w, h, ow, oh)
         val fw = w.toFloat()
         val fh = h.toFloat()
+        val wb = wall
+        if (wb != null && w > 0 && h > 0) {
+            val sc = kotlin.math.max(fw / wb.width, fh / wb.height)
+            wallM.setScale(sc, sc)
+            wallM.postTranslate((fw - wb.width * sc) / 2f, (fh - wb.height * sc) / 2f)
+        }
         val p = Palette(dark)
         base.shader = LinearGradient(
             0f, 0f, 0f, fh,
@@ -197,6 +230,11 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
         val w = width.toFloat()
         val h = height.toFloat()
         c.drawRect(0f, 0f, w, h, base)
+        val wb = wall
+        if (wb != null) {
+            c.drawBitmap(wb, wallM, wallPaint)
+            return
+        }
         c.drawRect(0f, 0f, w, h, g1)
         c.drawRect(0f, 0f, w, h, g2)
         c.drawRect(0f, 0f, w, h, g3)
@@ -383,8 +421,22 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
     private var cx = 0f
     private var cy = 0f
     private var s = 0f
+    private var offBmp: Bitmap? = null
+    private var onBmp: Bitmap? = null
+    private val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val dst = RectF()
+    private var useImages = false
 
     init {
+        if (pal.dark) {
+            try {
+                offBmp = BitmapFactory.decodeResource(ctx.resources, R.drawable.pb_off)
+                onBmp = BitmapFactory.decodeResource(ctx.resources, R.drawable.pb_on)
+                useImages = offBmp != null && onBmp != null
+            } catch (e: Exception) {
+                useImages = false
+            }
+        }
         line.style = Paint.Style.STROKE
         arcPaint.style = Paint.Style.STROKE
         arcPaint.strokeCap = Paint.Cap.ROUND
@@ -495,6 +547,10 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         if (s <= 0f) return
         val t = phase * 6.2831855f
         val amp = if (lit > 0f) 0.88f + 0.12f * sin(t) + 0.03f * sin(t * 6f) else 1f
+        if (useImages) {
+            drawImages(c, amp)
+            return
+        }
         val discR = s * 0.30f
         val ringR = s * 0.345f
         val ringW = s * 0.022f
@@ -559,6 +615,35 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         glyph.strokeWidth = s * 0.030f
         c.drawArc(glyphRect, -50f, 280f, false, glyph)
         c.drawLine(cx, cy - gR * 1.18f, cx, cy - gR * 0.12f, glyph)
+    }
+
+    private fun drawImages(c: Canvas, amp: Float) {
+        val ob = offBmp
+        val nb = onBmp
+        if (ob == null || nb == null) return
+        val half = s / 2f
+        dst.set(cx - half, cy - half, cx + half, cy + half)
+        imgPaint.alpha = 255
+        c.drawBitmap(ob, null, dst, imgPaint)
+        if (lit > 0f) {
+            imgPaint.alpha = (255f * lit * amp).toInt().coerceIn(0, 255)
+            c.drawBitmap(nb, null, dst, imgPaint)
+        }
+        val ringR = s * 0.386f
+        if (burst >= 0f) {
+            line.color = withAlpha(0xFF8FD6FF.toInt(), (1f - burst) * 0.7f)
+            line.strokeWidth = s * 0.02f * (1.7f - burst)
+            c.drawCircle(cx, cy, lerp(ringR, s * 0.5f, burst), line)
+        }
+        if (lit > 0f) {
+            ringRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
+            comet.strokeWidth = s * 0.016f
+            comet.alpha = (255f * lit * 0.55f).toInt().coerceIn(0, 255)
+            c.save()
+            c.rotate(phase * 360f, cx, cy)
+            c.drawArc(ringRect, 0f, 215f, false, comet)
+            c.restore()
+        }
     }
 
     private fun inside(e: MotionEvent): Boolean {
@@ -680,10 +765,22 @@ class PillNav(
     private var index = 0
 
     init {
-        val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navTop, pal.navBottom))
-        bg.cornerRadius = dpf(34f)
-        bg.setStroke(dp(1), pal.navStroke)
-        background = bg
+        var navBg: Drawable? = null
+        if (pal.dark) {
+            try {
+                navBg = ctx.getDrawable(R.drawable.nav_pill)
+            } catch (e: Exception) {
+                navBg = null
+            }
+        }
+        if (navBg != null) {
+            background = navBg
+        } else {
+            val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navTop, pal.navBottom))
+            bg.cornerRadius = dpf(34f)
+            bg.setStroke(dp(1), pal.navStroke)
+            background = bg
+        }
         setPadding(dp(6), dp(6), dp(6), dp(6))
 
         val tb = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navThumbTop, pal.navThumbBottom))
