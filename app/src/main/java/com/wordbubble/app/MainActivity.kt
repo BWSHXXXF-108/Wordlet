@@ -610,9 +610,16 @@ class MainActivity : Activity() {
         }
         content.addView(c4, lp(MATCH, WRAP, 8))
 
-        val about = tv("Wordlet 2.0  ·  Personal build", 12f, pal.textFaint, 0)
-        about.gravity = Gravity.CENTER
-        content.addView(about, lp(MATCH, WRAP, 26))
+        val by = tv("Designed & built by", 11f, pal.textFaint, 0)
+        by.gravity = Gravity.CENTER
+        content.addView(by, lp(MATCH, WRAP, 30))
+        val author = tv("VYOM DIXIT", 14f, pal.text, 2)
+        author.gravity = Gravity.CENTER
+        author.letterSpacing = 0.22f
+        content.addView(author, lp(MATCH, WRAP, 4))
+        val ver = tv("Wordlet 2.4", 11f, pal.textFaint, 0)
+        ver.gravity = Gravity.CENTER
+        content.addView(ver, lp(MATCH, WRAP, 4))
     }
 
     private fun refreshBubble() {
