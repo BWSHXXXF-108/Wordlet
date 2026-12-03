@@ -921,3 +921,57 @@ class PillNav(
         }
     }
 }
+
+// Dark pill with a soft cyan-to-blue glow around its edge (home search bar).
+class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float) : Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val rr = RectF()
+
+    init {
+        edge.style = Paint.Style.STROKE
+        edge.strokeWidth = marginPx / 5f
+        glow.style = Paint.Style.STROKE
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        val l = bounds.left.toFloat()
+        val t = bounds.top.toFloat()
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        if (w <= 0f || h <= 0f) return
+        rect.set(l + marginPx, t + marginPx, l + w - marginPx, t + h - marginPx)
+        fill.shader = LinearGradient(
+            0f, rect.top, 0f, rect.bottom,
+            intArrayOf(0xF2060D24.toInt(), 0xF2030918.toInt()), null, Shader.TileMode.CLAMP
+        )
+        val cols = intArrayOf(0xFF8FD6FF.toInt(), 0xFF3D8BFF.toInt(), 0xFF5B6CFF.toInt())
+        val pos = floatArrayOf(0f, 0.55f, 1f)
+        edge.shader = LinearGradient(rect.left, 0f, rect.right, 0f, cols, pos, Shader.TileMode.CLAMP)
+        glow.shader = LinearGradient(rect.left, 0f, rect.right, 0f, cols, pos, Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(c: Canvas) {
+        if (rect.width() <= 0f) return
+        val step = marginPx / 6.5f
+        for (k in 6 downTo 1) {
+            rr.set(rect.left - k * step, rect.top - k * step, rect.right + k * step, rect.bottom + k * step)
+            glow.strokeWidth = step * 1.7f
+            val f = 1f - k / 7f
+            glow.alpha = (255f * 0.30f * f * f).toInt().coerceIn(0, 255)
+            c.drawRoundRect(rr, radiusPx + k * step, radiusPx + k * step, glow)
+        }
+        c.drawRoundRect(rect, radiusPx, radiusPx, fill)
+        c.drawRoundRect(rect, radiusPx, radiusPx, edge)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}

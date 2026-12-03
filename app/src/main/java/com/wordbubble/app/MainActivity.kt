@@ -19,8 +19,12 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -50,6 +54,9 @@ class MainActivity : Activity() {
     private var chipDot: View? = null
     private var listBox: LinearLayout? = null
     private var historyFilter = ""
+    private var sheet: FrameLayout? = null
+    private var sheetPanel: ResultPanel? = null
+    private var sheetClosing = false
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -59,6 +66,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         build(false)
     }
 
@@ -84,6 +92,10 @@ class MainActivity : Activity() {
     // ───────── shell ─────────
 
     private fun build(fade: Boolean) {
+        sheetPanel?.release()
+        sheet = null
+        sheetPanel = null
+        sheetClosing = false
         pal = Palette(Prefs.isDark(this))
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = pal.bgBottom
@@ -264,12 +276,14 @@ class MainActivity : Activity() {
         chipText = ct
         content.addView(top, lp(MATCH, WRAP))
 
-        val eyebrow = tv("WORD COMPANION", 11f, pal.accentBright, 2)
-        eyebrow.letterSpacing = 0.16f
-        content.addView(eyebrow, lp(WRAP, WRAP, 28))
+        val searchBar = buildSearchBar()
+        val sbLp = lp(MATCH, WRAP, 12)
+        sbLp.leftMargin = -dp(8)
+        sbLp.rightMargin = -dp(8)
+        content.addView(searchBar, sbLp)
         val title = tv("Any word, answered\nright where you are.", 27f, pal.text, 2)
         title.setLineSpacing(0f, 1.06f)
-        content.addView(title, lp(MATCH, WRAP, 8))
+        content.addView(title, lp(MATCH, WRAP, 18))
         content.addView(
             tv("Switch it on, then tap the bubble over any video, manga or page.", 14f, pal.textSoft, 0),
             lp(MATCH, WRAP, 8)
@@ -626,6 +640,138 @@ class MainActivity : Activity() {
         }
     }
 
+    // ───────── in-app search ─────────
+
+    private fun buildSearchBar(): View {
+        val g = dp(8)
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.background = if (pal.dark) GlowBarDrawable(dpf(20f), g.toFloat())
+        else android.graphics.drawable.InsetDrawable(glassBg(pal, 20f), g)
+        bar.setPadding(g + dp(16), g + dp(6), g + dp(6), g + dp(6))
+
+        val et = EditText(this)
+        et.hint = "Search a word or phrase"
+        et.setHintTextColor(pal.textFaint)
+        et.setTextColor(pal.text)
+        et.textSize = 16f
+        et.background = null
+        et.setSingleLine(true)
+        et.inputType = InputType.TYPE_CLASS_TEXT
+        et.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        et.setPadding(0, dp(10), dp(8), dp(10))
+        bar.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
+
+        val go = FrameLayout(this)
+        go.background = if (pal.dark) solidBg(0xFF0E1E4A.toInt(), 14f, withAlpha(pal.accentBright, 0.55f), 1)
+        else accentBg(14f)
+        val gi = IconView(this, Ico.SEARCH)
+        gi.tint = Color.WHITE
+        go.addView(gi, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        pressFx(go)
+        bar.addView(go, LinearLayout.LayoutParams(dp(44), dp(44)))
+
+        val submit = {
+            val q = et.text.toString().trim()
+            if (q.isNotEmpty()) {
+                try {
+                    val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.hideSoftInputFromWindow(et.windowToken, 0)
+                } catch (e: Exception) {
+                }
+                et.setText("")
+                et.clearFocus()
+                showResult(q)
+            }
+        }
+        go.setOnClickListener { submit() }
+        et.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                submit()
+                true
+            } else {
+                false
+            }
+        }
+        return bar
+    }
+
+    private fun showResult(word: String) {
+        val existing = sheetPanel
+        if (sheet != null && existing != null && !sheetClosing) {
+            existing.search(word)
+            return
+        }
+        if (sheetClosing) return
+        val overlay = FrameLayout(this)
+        val scrim = View(this)
+        scrim.setBackgroundColor(0xB002050F.toInt())
+        scrim.alpha = 0f
+        scrim.setOnClickListener { closeResult() }
+        overlay.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val panel = ResultPanel(this, pal) { closeResult() }
+        val dm = resources.displayMetrics
+        val plp = FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.78f).toInt())
+        plp.gravity = Gravity.TOP
+        plp.leftMargin = dp(14)
+        plp.rightMargin = dp(14)
+        plp.topMargin = insetTop + dp(24)
+        overlay.addView(panel, plp)
+        frame.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        sheet = overlay
+        sheetPanel = panel
+
+        panel.alpha = 0f
+        panel.scaleX = 0.92f
+        panel.scaleY = 0.92f
+        panel.translationY = dpf(28f)
+        panel.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        scrim.animate().alpha(1f).setDuration(260).start()
+        panel.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+            .setDuration(300).setInterpolator(DecelerateInterpolator(1.8f))
+            .withEndAction { panel.setLayerType(View.LAYER_TYPE_NONE, null) }
+            .start()
+        panel.search(word)
+    }
+
+    private fun closeResult() {
+        val o = sheet
+        val p = sheetPanel
+        if (o == null || p == null || sheetClosing) return
+        sheetClosing = true
+        p.hideKeyboard()
+        p.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        o.getChildAt(0).animate().alpha(0f).setDuration(220).start()
+        p.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).translationY(dpf(24f))
+            .setDuration(220).setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
+                p.visibility = View.INVISIBLE
+                frame.removeView(o)
+                p.release()
+                sheet = null
+                sheetPanel = null
+                sheetClosing = false
+                if (tab != 2) renderTab(false)
+            }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        val p = sheetPanel
+        if (sheet != null && p != null) {
+            if (!sheetClosing) p.handleBack()
+            return
+        }
+        super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        sheetPanel?.release()
+        super.onDestroy()
+    }
+
     // ───────── bubble control ─────────
 
     private fun bindState(on: Boolean, animate: Boolean) {
@@ -689,7 +835,7 @@ class MainActivity : Activity() {
     }
 
     private fun openWord(word: String) {
-        ensureOverlay { startBubble(word) }
+        showResult(word)
     }
 
     override fun onRequestPermissionsResult(
