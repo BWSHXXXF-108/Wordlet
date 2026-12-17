@@ -19,6 +19,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
@@ -27,6 +29,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -36,6 +39,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -109,6 +113,11 @@ class ResultPanel(
     private lateinit var hintBox: LinearLayout
     private lateinit var hintText: TextView
     private lateinit var progressFill: View
+    private val handler = Handler(Looper.getMainLooper())
+    private var retriesLeft = 0
+    private var checkToken = 0
+    private var currentUrl = ""
+    private var currentQuery = ""
 
     init {
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -206,8 +215,14 @@ class ResultPanel(
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
         wv.setBackgroundColor(Color.WHITE)
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
         wv.visibility = View.INVISIBLE
         wv.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (view != null && url != null && url.contains("/search")) scheduleOverviewCheck(view)
+            }
+
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
                     showHint("Can't reach Google. Check your connection and try again.")
@@ -280,8 +295,42 @@ class ResultPanel(
         input.setSelection(word.length)
         hintBox.visibility = View.GONE
         web.visibility = View.VISIBLE
-        web.loadUrl("https://www.google.com/search?hl=en&q=" + Uri.encode("define " + word))
+        val url = "https://www.google.com/search?hl=en&q=" + Uri.encode("define " + word)
+        currentQuery = word
+        currentUrl = url
+        retriesLeft = 2
+        checkToken++
+        web.loadUrl(url)
         hideKeyboard()
+    }
+
+    // Google sometimes answers a first search with "Can't generate an AI overview right now".
+    // When that happens, repeat the search the way Google's own search button does.
+    private fun scheduleOverviewCheck(view: WebView) {
+        if (retriesLeft <= 0) return
+        val t = ++checkToken
+        for (d in longArrayOf(1600L, 3400L)) {
+            handler.postDelayed({ if (t == checkToken && retriesLeft > 0) inspect(view) }, d)
+        }
+    }
+
+    private fun inspect(view: WebView) {
+        val js = "(function(){var t=document.body?document.body.innerText:'';" +
+            "if(t.indexOf('generate an AI overview')>=0)return 'fail';return 'ok';})()"
+        view.evaluateJavascript(js) { r ->
+            if (r != null && r.contains("fail") && retriesLeft > 0) retry(view)
+        }
+    }
+
+    private fun retry(view: WebView) {
+        retriesLeft--
+        checkToken++
+        val q = JSONObject.quote("define " + currentQuery)
+        val js = "(function(){var f=document.querySelector('form[action=\"/search\"]');if(!f)return 'none';" +
+            "var i=f.querySelector('[name=q]');if(i&&!i.value){i.value=" + q + ";}f.submit();return 'form';})()"
+        view.evaluateJavascript(js) { r ->
+            if (r == null || r.contains("none")) view.loadUrl(currentUrl)
+        }
     }
 
     fun focusInput() {
@@ -308,6 +357,7 @@ class ResultPanel(
     }
 
     fun release() {
+        handler.removeCallbacksAndMessages(null)
         try {
             web.stopLoading()
             web.destroy()

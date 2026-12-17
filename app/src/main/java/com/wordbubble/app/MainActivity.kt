@@ -3,6 +3,8 @@ package com.wordbubble.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -30,6 +32,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.util.Calendar
 
 class MainActivity : Activity() {
@@ -580,6 +583,24 @@ class MainActivity : Activity() {
         )
         content.addView(c2, lp(MATCH, WRAP, 8))
 
+        content.addView(section("BACKUP"), lp(MATCH, WRAP, 22))
+        val cb = card()
+        cb.addView(tv("Word history", 16f, pal.text, 1))
+        cb.addView(
+            tv("Copy your saved words so they survive an update, a reinstall or a new phone. To bring them back, tap Restore and paste.", 13f, pal.textSoft, 0),
+            lp(MATCH, WRAP, 4)
+        )
+        val brow = LinearLayout(this)
+        brow.orientation = LinearLayout.HORIZONTAL
+        val copyLp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        copyLp.rightMargin = dp(6)
+        val restLp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        restLp.leftMargin = dp(6)
+        brow.addView(pillButton("Copy history") { copyHistory() }, copyLp)
+        brow.addView(pillButton("Restore") { showRestore() }, restLp)
+        cb.addView(brow, lp(MATCH, WRAP, 14))
+        content.addView(cb, lp(MATCH, WRAP, 8))
+
         content.addView(section("KEEP IT RUNNING"), lp(MATCH, WRAP, 22))
         val c3 = card()
         c3.addView(tv("Battery usage", 16f, pal.text, 1))
@@ -620,6 +641,39 @@ class MainActivity : Activity() {
         val ver = tv("Wordlet 2.4", 11f, pal.textFaint, 0)
         ver.gravity = Gravity.CENTER
         content.addView(ver, lp(MATCH, WRAP, 4))
+    }
+
+    private fun copyHistory() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Wordlet history", History.exportText(this)))
+        Toast.makeText(this, "History copied. Paste it into a note to keep it safe.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun showRestore() {
+        val et = EditText(this)
+        et.hint = "Paste your copied history here"
+        et.setTextColor(pal.text)
+        et.setHintTextColor(pal.textFaint)
+        et.minLines = 6
+        et.gravity = Gravity.TOP or Gravity.START
+        try {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            val t = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            if (t.startsWith("WORDLET-HISTORY")) et.setText(t)
+        } catch (e: Exception) {
+        }
+        val style = if (pal.dark) android.R.style.Theme_Material_Dialog_Alert
+        else android.R.style.Theme_Material_Light_Dialog_Alert
+        AlertDialog.Builder(this, style)
+            .setTitle("Restore history")
+            .setView(et)
+            .setPositiveButton("Restore") { _, _ ->
+                val n = History.importText(this, et.text.toString())
+                Toast.makeText(this, if (n > 0) "$n words restored" else "Nothing new to restore", Toast.LENGTH_LONG).show()
+                renderTab(false)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun refreshBubble() {

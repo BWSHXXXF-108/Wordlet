@@ -57,4 +57,41 @@ object History {
     fun clear(ctx: Context) {
         save(ctx, emptyList())
     }
+
+    // Plain-text backup: one "word|count|time" line per word, newest first.
+    fun exportText(ctx: Context): String {
+        val sb = StringBuilder("WORDLET-HISTORY-1\n")
+        for (e in load(ctx)) {
+            sb.append(e.word.replace("|", " ").replace("\n", " ")).append('|').append(e.count).append('|').append(e.last).append('\n')
+        }
+        return sb.toString()
+    }
+
+    // Accepts "word|count|time", "word|count" or just "word" per line. Returns how many new words were added.
+    fun importText(ctx: Context, text: String): Int {
+        val list = load(ctx)
+        var added = 0
+        var idx = 0
+        val now = System.currentTimeMillis()
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("WORDLET-HISTORY")) continue
+            val parts = line.split("|")
+            val word = parts[0].trim().lowercase()
+            if (word.isEmpty()) continue
+            val count = (parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 1).coerceAtLeast(1)
+            val t = parts.getOrNull(2)?.trim()?.toLongOrNull() ?: (now - idx * 60000L)
+            idx++
+            val pos = list.indexOfFirst { it.word == word }
+            if (pos < 0) {
+                list.add(Entry(word, count, t))
+                added++
+            } else if (count > list[pos].count) {
+                list[pos] = Entry(word, count, maxOf(list[pos].last, t))
+            }
+        }
+        list.sortByDescending { it.last }
+        save(ctx, list)
+        return added
+    }
 }

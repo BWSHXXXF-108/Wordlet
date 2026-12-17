@@ -11,8 +11,17 @@ android {
         applicationId = "com.wordbubble.app"
         minSdk = 26
         targetSdk = 33
-        versionCode = 15
-        versionName = "2.4"
+        versionCode = 16
+        versionName = "2.6"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("wordlet-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
