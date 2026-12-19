@@ -58,40 +58,108 @@ object History {
         save(ctx, emptyList())
     }
 
-    // Plain-text backup: one "word|count|time" line per word, newest first.
-    fun exportText(ctx: Context): String {
-        val sb = StringBuilder("WORDLET-HISTORY-1\n")
+    data class ImportResult(val added: Int, val updated: Int, val unchanged: Int, val invalid: Int)
+
+    private const val MAX_WORDS = 20000
+
+    private fun norm(w: String): String = w.trim().lowercase().replace(Regex("\\s+"), " ")
+
+    // File backup (JSON): every word with its count and last-used time.
+    fun exportJson(ctx: Context): String {
+        val root = JSONObject()
+        root.put("app", "Wordlet")
+        root.put("format", 1)
+        root.put("exported", System.currentTimeMillis())
+        val arr = JSONArray()
         for (e in load(ctx)) {
-            sb.append(e.word.replace("|", " ").replace("\n", " ")).append('|').append(e.count).append('|').append(e.last).append('\n')
+            val o = JSONObject()
+            o.put("w", e.word)
+            o.put("c", e.count)
+            o.put("t", e.last)
+            arr.put(o)
         }
-        return sb.toString()
+        root.put("count", arr.length())
+        root.put("words", arr)
+        return root.toString(2)
     }
 
-    // Accepts "word|count|time", "word|count" or just "word" per line. Returns how many new words were added.
-    fun importText(ctx: Context, text: String): Int {
-        val list = load(ctx)
-        var added = 0
-        var idx = 0
+    // Merges a backup into the history: never creates duplicates, never lowers a count, keeps the
+    // newest time. Returns null when the text is not a Wordlet backup.
+    fun importAny(ctx: Context, text: String): ImportResult? {
+        val body = text.trim().removePrefix("\uFEFF")
+        if (body.isEmpty() || body.indexOf('\u0000') >= 0) return null
         val now = System.currentTimeMillis()
-        for (raw in text.lines()) {
-            val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("WORDLET-HISTORY")) continue
-            val parts = line.split("|")
-            val word = parts[0].trim().lowercase()
-            if (word.isEmpty()) continue
-            val count = (parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 1).coerceAtLeast(1)
-            val t = parts.getOrNull(2)?.trim()?.toLongOrNull() ?: (now - idx * 60000L)
-            idx++
-            val pos = list.indexOfFirst { it.word == word }
-            if (pos < 0) {
-                list.add(Entry(word, count, t))
+        val incoming = mutableListOf<Entry>()
+        var invalid = 0
+        try {
+            if (body.startsWith("{")) {
+                val arr = JSONObject(body).optJSONArray("words") ?: return null
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i)
+                    val w = if (o == null) "" else norm(o.optString("w", ""))
+                    if (o == null || w.isEmpty() || w.length > 120) {
+                        invalid++
+                        continue
+                    }
+                    val c = o.optInt("c", 1).coerceIn(1, 1000000)
+                    val rawT = o.optLong("t", 0L)
+                    val t = if (rawT in 1..(now + 86400000L)) rawT else now - i * 60000L
+                    incoming.add(Entry(w, c, t))
+                }
+            } else if (body.startsWith("WORDLET-HISTORY")) {
+                var idx = 0
+                for (raw in body.lines()) {
+                    val line = raw.trim()
+                    if (line.isEmpty() || line.startsWith("WORDLET-HISTORY")) continue
+                    val parts = line.split("|")
+                    val w = norm(parts[0])
+                    if (w.isEmpty() || w.length > 120) {
+                        invalid++
+                        continue
+                    }
+                    val c = (parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 1).coerceIn(1, 1000000)
+                    val t = parts.getOrNull(2)?.trim()?.toLongOrNull() ?: (now - idx * 60000L)
+                    idx++
+                    incoming.add(Entry(w, c, t))
+                }
+            } else {
+                return null
+            }
+        } catch (e: Exception) {
+            return null
+        }
+        if (incoming.isEmpty()) return null
+
+        val list = load(ctx)
+        val index = HashMap<String, Int>()
+        for (i in list.indices) index[norm(list[i].word)] = i
+        var added = 0
+        var updated = 0
+        var unchanged = 0
+        for (inc in incoming) {
+            val pos = index[inc.word]
+            if (pos == null) {
+                if (list.size >= MAX_WORDS) {
+                    invalid++
+                    continue
+                }
+                list.add(Entry(inc.word, inc.count, inc.last))
+                index[inc.word] = list.size - 1
                 added++
-            } else if (count > list[pos].count) {
-                list[pos] = Entry(word, count, maxOf(list[pos].last, t))
+            } else {
+                val cur = list[pos]
+                val c = maxOf(cur.count, inc.count)
+                val t = maxOf(cur.last, inc.last)
+                if (c != cur.count || t != cur.last) {
+                    list[pos] = Entry(cur.word, c, t)
+                    updated++
+                } else {
+                    unchanged++
+                }
             }
         }
         list.sortByDescending { it.last }
         save(ctx, list)
-        return added
+        return ImportResult(added, updated, unchanged, invalid)
     }
 }

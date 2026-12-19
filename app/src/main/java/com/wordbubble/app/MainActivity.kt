@@ -33,7 +33,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -587,7 +592,7 @@ class MainActivity : Activity() {
         val cb = card()
         cb.addView(tv("Word history", 16f, pal.text, 1))
         cb.addView(
-            tv("Copy your saved words so they survive an update, a reinstall or a new phone. To bring them back, tap Restore and paste.", 13f, pal.textSoft, 0),
+            tv("Save your word history to a file on this phone, or bring it back from one. Importing never creates duplicates.", 13f, pal.textSoft, 0),
             lp(MATCH, WRAP, 4)
         )
         val brow = LinearLayout(this)
@@ -596,8 +601,8 @@ class MainActivity : Activity() {
         copyLp.rightMargin = dp(6)
         val restLp = LinearLayout.LayoutParams(0, WRAP, 1f)
         restLp.leftMargin = dp(6)
-        brow.addView(pillButton("Copy history") { copyHistory() }, copyLp)
-        brow.addView(pillButton("Restore") { showRestore() }, restLp)
+        brow.addView(pillButton("Export") { exportHistory() }, copyLp)
+        brow.addView(pillButton("Import") { importHistory() }, restLp)
         cb.addView(brow, lp(MATCH, WRAP, 14))
         content.addView(cb, lp(MATCH, WRAP, 8))
 
@@ -643,37 +648,87 @@ class MainActivity : Activity() {
         content.addView(ver, lp(MATCH, WRAP, 4))
     }
 
-    private fun copyHistory() {
-        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Wordlet history", History.exportText(this)))
-        Toast.makeText(this, "History copied. Paste it into a note to keep it safe.", Toast.LENGTH_LONG).show()
+    private val reqExport = 41
+    private val reqImport = 42
+
+    private fun toast(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
-    private fun showRestore() {
-        val et = EditText(this)
-        et.hint = "Paste your copied history here"
-        et.setTextColor(pal.text)
-        et.setHintTextColor(pal.textFaint)
-        et.minLines = 6
-        et.gravity = Gravity.TOP or Gravity.START
-        try {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            val t = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-            if (t.startsWith("WORDLET-HISTORY")) et.setText(t)
-        } catch (e: Exception) {
+    private fun exportHistory() {
+        if (History.load(this).isEmpty()) {
+            toast("Nothing to export yet.")
+            return
         }
-        val style = if (pal.dark) android.R.style.Theme_Material_Dialog_Alert
-        else android.R.style.Theme_Material_Light_Dialog_Alert
-        AlertDialog.Builder(this, style)
-            .setTitle("Restore history")
-            .setView(et)
-            .setPositiveButton("Restore") { _, _ ->
-                val n = History.importText(this, et.text.toString())
-                Toast.makeText(this, if (n > 0) "$n words restored" else "Nothing new to restore", Toast.LENGTH_LONG).show()
-                renderTab(false)
+        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        i.addCategory(Intent.CATEGORY_OPENABLE)
+        i.type = "application/json"
+        i.putExtra(Intent.EXTRA_TITLE, "wordlet-history-" + stamp + ".json")
+        try {
+            startActivityForResult(i, reqExport)
+        } catch (e: Exception) {
+            toast("No file manager found to save the file.")
+        }
+    }
+
+    private fun importHistory() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        i.addCategory(Intent.CATEGORY_OPENABLE)
+        i.type = "*/*"
+        try {
+            startActivityForResult(i, reqImport)
+        } catch (e: Exception) {
+            toast("No file manager found to pick a file.")
+        }
+    }
+
+    private fun readLimited(uri: Uri): ByteArray {
+        val input = contentResolver.openInputStream(uri) ?: throw IOException("no stream")
+        input.use { s ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = s.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > 5000000) throw IOException("too big")
+                out.write(buf, 0, n)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            return out.toByteArray()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        if (requestCode == reqExport) {
+            try {
+                val json = History.exportJson(this)
+                val out = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
+                out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                toast("Saved " + History.load(this).size + " words.")
+            } catch (e: Exception) {
+                toast("Export failed. Try saving to a different folder.")
+            }
+        } else if (requestCode == reqImport) {
+            try {
+                val res = History.importAny(this, String(readLimited(uri), Charsets.UTF_8))
+                if (res == null) {
+                    toast("That doesn't look like a Wordlet history file.")
+                } else {
+                    var msg = res.added.toString() + " new, " + res.updated + " updated, " + res.unchanged + " already there"
+                    if (res.invalid > 0) msg += ", " + res.invalid + " skipped"
+                    toast(msg)
+                    renderTab(false)
+                }
+            } catch (e: Exception) {
+                toast("Couldn't read that file.")
+            }
+        }
     }
 
     private fun refreshBubble() {
