@@ -79,7 +79,7 @@ function updateTray() {
 }
 
 // ───────────── floating bubble ─────────────
-const bubbleWin = () => SIZES[store.get('size')] + 22; // bubble + room for its glow
+const bubbleWin = () => SIZES[store.get('size')] + 32; // bubble + room for its glow
 function onScreen(x, y, s) {
   return screen.getAllDisplays().some(d => {
     const a = d.workArea;

@@ -3,24 +3,27 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
   #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+  /* the glow is a gradient that fades to nothing before the window edge, so no box can ever show */
+  #halo { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; transition: opacity .7s ease;
+    background: radial-gradient(closest-side, rgba(77,168,255,0) calc(100% - 31px), rgba(77,168,255,.55) calc(100% - 17px), rgba(61,139,255,.20) calc(100% - 8px), rgba(61,139,255,0) 100%); }
   #b {
-    width: calc(100% - 22px); height: calc(100% - 22px); border-radius: 50%; overflow: hidden; cursor: pointer; touch-action: none;
-    border: 1.5px solid rgba(154,219,255,.65); box-shadow: 0 0 14px rgba(77,168,255,.65), 0 0 30px rgba(61,139,255,.35);
-    transition: opacity .7s ease, transform .14s ease; opacity: 1;
+    position: relative; width: calc(100% - 32px); height: calc(100% - 32px); border-radius: 50%; overflow: hidden; cursor: pointer; touch-action: none;
+    border: 1.5px solid rgba(154,219,255,.70); transition: opacity .7s ease, transform .14s ease; opacity: 1;
   }
   #b img { width: 100%; height: 100%; display: block; transform: scale(1.16); pointer-events: none; -webkit-user-drag: none; }
   #b.down { transform: scale(1.1); transition: transform .12s ease, opacity .12s; }
   #b.pop { animation: pop .26s cubic-bezier(.3,1.8,.5,1); }
   @keyframes pop { from { transform: scale(.6); } to { transform: scale(1); } }
 </style></head>
-<body><div id="wrap"><div id="b"><img src="assets/logo.png" alt=""></div></div>
+<body><div id="wrap"><div id="halo"></div><div id="b"><img src="assets/logo.png" alt=""></div></div>
 <script>
 (() => {
   const b = document.getElementById('b');
   const IDLE = [0.28, 0.45, 0.75];
   let idle = 0.45, fade = null, sx = 0, sy = 0, pressed = false, moved = false;
-  const wake = () => { clearTimeout(fade); b.style.opacity = 1; };
-  const sleep = () => { clearTimeout(fade); fade = setTimeout(() => { if (!pressed) b.style.opacity = idle; }, 3500); };
+  const halo = document.getElementById('halo');
+  const wake = () => { clearTimeout(fade); b.style.opacity = 1; halo.style.opacity = 1; };
+  const sleep = () => { clearTimeout(fade); fade = setTimeout(() => { if (!pressed) { b.style.opacity = idle; halo.style.opacity = idle; } }, 3500); };
   const cfg = s => { idle = IDLE[s.settings.idle] ?? 0.45; sleep(); };
   window.api.state().then(cfg);
   window.api.on('state', cfg);
