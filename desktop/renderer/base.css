@@ -1,0 +1,32 @@
+:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+[data-theme="dark"] {
+  --text:#f2f7ff; --soft:#a9bcdd; --faint:#6f86ad; --accent:#3d8bff; --bright:#7cc4ff;
+  --chip:rgba(255,255,255,.08); --stroke:rgba(255,255,255,.15);
+  --card-a:rgba(14,28,64,.58); --card-b:rgba(7,14,38,.70); --glow:rgba(47,123,255,.36);
+  --good:#3ddc97; --danger:#ff7a8c; --field:rgba(4,9,26,.72); --navActive:#fff;
+}
+[data-theme="light"] {
+  --text:#0a1b3d; --soft:#48628c; --faint:#7a93b8; --accent:#1d6bff; --bright:#2f8cff;
+  --chip:rgba(47,107,214,.10); --stroke:rgba(122,167,232,.50);
+  --card-a:rgba(255,255,255,.82); --card-b:rgba(255,255,255,.55); --glow:rgba(111,177,255,.42);
+  --good:#12b574; --danger:#e5384f; --field:rgba(255,255,255,.85); --navActive:#1448d6;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { font-family: var(--font); color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+input { font: inherit; color: var(--text); }
+.glass {
+  position: relative; border-radius: 22px; border: 1px solid var(--stroke);
+  background:
+    radial-gradient(120% 100% at 18% 118%, var(--glow), transparent 62%),
+    linear-gradient(160deg, rgba(255,255,255,.10), transparent 42%),
+    linear-gradient(180deg, var(--card-a), var(--card-b));
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 12px 34px rgba(0,5,25,.30), inset 0 1px 0 rgba(255,255,255,.16);
+}
+[data-theme="light"] .glass { box-shadow: 0 10px 28px rgba(40,90,170,.16), inset 0 1px 0 rgba(255,255,255,.9); }
+.grad-btn { background: linear-gradient(135deg, #52a8ff, #1f5bff); color: #fff; border-radius: 14px; box-shadow: 0 6px 18px rgba(31,91,255,.30); transition: transform .12s, filter .15s; }
+.grad-btn:hover { filter: brightness(1.08); }
+.grad-btn:active { transform: scale(.97); }

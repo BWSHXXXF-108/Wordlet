@@ -1,0 +1,38 @@
+{
+  "name": "wordlet-desktop",
+  "productName": "Wordlet",
+  "version": "3.0.0",
+  "description": "Wordlet - floating word lookup for Windows",
+  "author": "Vyom Dixit",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.vyomdixit.wordlet",
+    "productName": "Wordlet",
+    "files": ["main.js", "preload.js", "store.js", "renderer/**/*", "package.json"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "artifactName": "Wordlet-Setup-${version}.exe"
+    },
+    "portable": { "artifactName": "Wordlet-Portable-${version}.exe" }
+  }
+}
