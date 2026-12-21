@@ -19,6 +19,14 @@ let panelOpen = false;
 let drag = null;
 let snapTimer = null;
 
+function log(msg) {
+  try {
+    const f = path.join(app.getPath('userData'), 'wordlet.log');
+    try { if (fs.statSync(f).size > 200000) fs.writeFileSync(f, ''); } catch (e) { /* no file yet */ }
+    fs.appendFileSync(f, new Date().toISOString() + '  ' + msg + '\n');
+  } catch (e) { /* ignore */ }
+}
+const bubbleSend = (ch) => { if (bubble && !bubble.isDestroyed()) bubble.webContents.send(ch); };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function resolved() {
   const t = store.get('theme');
@@ -105,7 +113,7 @@ function createBubble() {
 function setBubble(on) {
   store.set('bubbleOn', on);
   if (on) {
-    if (!bubble || bubble.isDestroyed()) createBubble(); else bubble.showInactive();
+    if (!bubble || bubble.isDestroyed()) createBubble(); else bubbleSend('bubble:pop');
   } else {
     closePanelNow();
     if (bubble && !bubble.isDestroyed()) bubble.destroy();
@@ -163,9 +171,12 @@ function ensurePanel() {
   panel.loadFile(R('panel.html'));
   panel.on('closed', () => { panel = null; panelOpen = false; });
 }
+let prepTimer = null;
 function openPanel() {
   ensurePanel();
-  if (panelOpen) return;
+  if (panelOpen && panel.isVisible()) return;
+  panelOpen = false; // a previous open that never finished must not block a new one
+  log('open panel');
   const s = panelSize();
   const b = bubble && !bubble.isDestroyed() ? bubble.getBounds() : null;
   const wa = (b ? screen.getDisplayMatching(b) : screen.getPrimaryDisplay()).workArea;
@@ -189,30 +200,37 @@ function openPanel() {
   const oy = b ? b.y + b.height / 2 - wy : s.h / 2;
   panelOpen = true;
   whenLoaded(panel, () => panel.webContents.send('panel:prepare', { ox, oy, theme: resolved(), margin: MARGIN }));
+  // if the page never answers, show the window anyway instead of getting stuck
+  clearTimeout(prepTimer);
+  prepTimer = setTimeout(() => { log('prepare timeout'); showPanelNow(); }, 1500);
 }
-// The window is only shown once the page inside is invisible, so nothing flashes.
-ipcMain.on('panel:prepared', () => {
-  if (!panel || panel.isDestroyed() || !panelOpen) return;
+function showPanelNow() {
+  clearTimeout(prepTimer);
+  if (!panel || panel.isDestroyed() || !panelOpen || panel.isVisible()) return;
   panel.show();
   panel.focus();
   panel.webContents.send('panel:open');
-  if (bubble && !bubble.isDestroyed()) bubble.hide();
-});
+  bubbleSend('bubble:hide');
+}
+// The window is only shown once the page inside is invisible, so nothing flashes.
+ipcMain.on('panel:prepared', () => { log('panel prepared'); showPanelNow(); });
 ipcMain.on('panel:hidden', () => {
+  log('panel hidden');
+  clearTimeout(prepTimer);
   if (panel && !panel.isDestroyed()) panel.hide();
   panelOpen = false;
-  if (bubble && !bubble.isDestroyed() && store.get('bubbleOn')) {
-    bubble.showInactive();
-    bubble.webContents.send('bubble:pop');
-  }
+  bubbleSend('bubble:pop');
 });
 function togglePanel() {
-  if (panelOpen && panel && !panel.isDestroyed()) panel.webContents.send('panel:request-close');
+  log('bubble click, panel visible=' + !!(panel && !panel.isDestroyed() && panel.isVisible()));
+  if (panelOpen && panel && !panel.isDestroyed() && panel.isVisible()) panel.webContents.send('panel:request-close');
   else openPanel();
 }
 function closePanelNow() {
+  clearTimeout(prepTimer);
   if (panel && !panel.isDestroyed()) panel.hide();
   panelOpen = false;
+  bubbleSend('bubble:pop');
 }
 
 // ───────────── web content safety ─────────────

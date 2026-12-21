@@ -11,6 +11,7 @@
     border: 1.5px solid rgba(154,219,255,.70); transition: opacity .7s ease, transform .14s ease; opacity: 1;
   }
   #b img { width: 100%; height: 100%; display: block; transform: scale(1.16); pointer-events: none; -webkit-user-drag: none; }
+  #b.gone, #halo.gone { opacity: 0 !important; pointer-events: none; transition: opacity .12s !important; }
   #b.down { transform: scale(1.1); transition: transform .12s ease, opacity .12s; }
   #b.pop { animation: pop .26s cubic-bezier(.3,1.8,.5,1); }
   @keyframes pop { from { transform: scale(.6); } to { transform: scale(1); } }
@@ -27,10 +28,16 @@
   const cfg = s => { idle = IDLE[s.settings.idle] ?? 0.45; sleep(); };
   window.api.state().then(cfg);
   window.api.on('state', cfg);
-  window.api.on('bubble:pop', () => { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); wake(); sleep(); });
+  // While the search window is open the bubble just fades out inside its own page; the window itself is never hidden.
+  window.api.on('bubble:hide', () => { pressed = false; b.classList.remove('down'); b.classList.add('gone'); halo.classList.add('gone'); });
+  window.api.on('bubble:pop', () => {
+    b.classList.remove('gone', 'down'); halo.classList.remove('gone');
+    b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); pressed = false; wake(); sleep();
+  });
   b.addEventListener('pointerenter', wake);
   b.addEventListener('pointerleave', () => { if (!pressed) sleep(); });
   b.addEventListener('pointerdown', e => {
+    if (b.classList.contains('gone')) return;
     b.setPointerCapture(e.pointerId); pressed = true; moved = false; sx = e.screenX; sy = e.screenY;
     b.classList.add('down'); wake(); window.api.bubble.down();
   });
