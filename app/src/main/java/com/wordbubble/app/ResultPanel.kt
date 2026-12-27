@@ -47,7 +47,8 @@ import kotlin.math.min
 class WaveDrawable(
     private val bmp: Bitmap,
     private val radiusPx: Float,
-    private val strokePx: Float
+    private val strokePx: Float,
+    private val hue: Int = 0
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val veil = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -56,6 +57,7 @@ class WaveDrawable(
 
     init {
         veil.color = 0x26000000
+        if (hue != 0) paint.colorFilter = hueFilter(hue)
         edge.style = Paint.Style.STROKE
         edge.strokeWidth = strokePx
     }
@@ -77,7 +79,7 @@ class WaveDrawable(
         paint.shader = sh
         edge.shader = LinearGradient(
             l, t, l + w, t + h,
-            intArrayOf(0x80FFFFFF.toInt(), 0x14FFFFFF, 0x4D6FA8FF),
+            intArrayOf(0x80FFFFFF.toInt(), 0x14FFFFFF, hueShift(0x4D6FA8FF, hue)),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
     }
@@ -130,7 +132,7 @@ class ResultPanel(
         val head = LinearLayout(ctx)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.addView(LogoView(ctx, false, false), LinearLayout.LayoutParams(dp(30), dp(30)))
+        head.addView(LogoView(ctx, false, false, pal.hue), LinearLayout.LayoutParams(dp(30), dp(30)))
         val title = TextView(ctx)
         title.text = "Wordlet"
         title.textSize = 16f
@@ -177,9 +179,9 @@ class ResultPanel(
         }
         bar.addView(et, LinearLayout.LayoutParams(0, wrap, 1f))
         val go = FrameLayout(ctx)
-        go.background = ctx.accentBg(14f)
+        go.background = ctx.accentBg(pal, 14f)
         val ai = IconView(ctx, Ico.ARROW)
-        ai.tint = Color.WHITE
+        ai.tint = pal.onAccent
         go.addView(ai, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
         go.setOnClickListener { search(et.text.toString()) }
         pressFx(go)
@@ -192,7 +194,7 @@ class ResultPanel(
         val track = FrameLayout(ctx)
         track.background = ctx.solidBg(pal.chip, 100f)
         val fill = View(ctx)
-        fill.background = ctx.accentBg(100f)
+        fill.background = ctx.accentBg(pal, 100f)
         fill.pivotX = 0f
         fill.scaleX = 0f
         track.addView(fill, FrameLayout.LayoutParams(match, match))
@@ -271,7 +273,7 @@ class ResultPanel(
         if (pal.dark) {
             try {
                 val b = BitmapFactory.decodeResource(context.resources, R.drawable.bg_wave)
-                if (b != null) return WaveDrawable(b, dpf(26f), dp(1).toFloat())
+                if (b != null) return WaveDrawable(b, dpf(26f), dp(1).toFloat(), pal.hue)
             } catch (e: Exception) {
             }
         }

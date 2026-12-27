@@ -9,6 +9,8 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.LinearGradient
@@ -55,6 +57,49 @@ fun lerpColor(a: Int, b: Int, t: Float): Int = Color.argb(
     lerp(Color.blue(a).toFloat(), Color.blue(b).toFloat(), t).toInt()
 )
 
+// ───────────────────────── hue shift (App Customization) ─────────────────────────
+// The hue is a shift in degrees from the default blue (0), like Hue/Saturation
+// in After Effects. The whole palette moves together: accents, base surfaces,
+// text tints, background and artwork. Search results are web content and stay.
+
+fun hueShift(color: Int, degrees: Int): Int {
+    if (degrees == 0) return color
+    val hsv = FloatArray(3)
+    Color.colorToHSV(color, hsv)
+    hsv[0] = ((hsv[0] + degrees) % 360f + 360f) % 360f
+    return Color.HSVToColor(Color.alpha(color), hsv)
+}
+
+// Colour matrix that hue-rotates bitmap artwork by the same amount.
+fun hueMatrix(degrees: Int): ColorMatrix {
+    val a = Math.toRadians(degrees.toDouble())
+    val c = kotlin.math.cos(a).toFloat()
+    val n = kotlin.math.sin(a).toFloat()
+    return ColorMatrix(
+        floatArrayOf(
+            0.213f + c * 0.787f - n * 0.213f, 0.715f - c * 0.715f - n * 0.715f, 0.072f - c * 0.072f + n * 0.928f, 0f, 0f,
+            0.213f - c * 0.213f + n * 0.143f, 0.715f + c * 0.285f + n * 0.140f, 0.072f - c * 0.072f - n * 0.283f, 0f, 0f,
+            0.213f - c * 0.213f - n * 0.787f, 0.715f - c * 0.715f + n * 0.715f, 0.072f + c * 0.928f + n * 0.072f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+}
+
+fun hueFilter(degrees: Int): ColorMatrixColorFilter = ColorMatrixColorFilter(hueMatrix(degrees))
+
+fun hueLabel(degrees: Int): String {
+    if (degrees == 0) return "Default blue"
+    val h = ((216 + degrees) % 360 + 360) % 360
+    val name = when {
+        h < 15 -> "Red"; h < 40 -> "Orange"; h < 65 -> "Yellow"; h < 95 -> "Lime"
+        h < 140 -> "Green"; h < 170 -> "Mint"; h < 195 -> "Teal"; h < 215 -> "Cyan"
+        h < 240 -> "Blue"; h < 265 -> "Violet"; h < 290 -> "Purple"; h < 320 -> "Magenta"
+        h < 345 -> "Pink"; else -> "Red"
+    }
+    val sign = if (degrees > 0) "+" else ""
+    return "$sign$degrees\u00B0 \u00B7 $name"
+}
+
 fun pressFx(v: View, scale: Float = 0.96f) {
     v.setOnTouchListener { view, e ->
         when (e.actionMasked) {
@@ -84,6 +129,9 @@ object Prefs {
     fun sizeLevel(ctx: Context): Int = sp(ctx).getInt("size_level", 1).coerceIn(0, 2)
     fun setSizeLevel(ctx: Context, v: Int) = sp(ctx).edit().putInt("size_level", v).apply()
 
+    fun accentHue(ctx: Context): Int = sp(ctx).getInt("accent_hue", 0).coerceIn(-180, 180)
+    fun setAccentHue(ctx: Context, v: Int) = sp(ctx).edit().putInt("accent_hue", v.coerceIn(-180, 180)).apply()
+
     fun idleAlpha(ctx: Context): Float = floatArrayOf(0.28f, 0.45f, 0.75f)[idleLevel(ctx)]
     fun bubbleDp(ctx: Context): Int = intArrayOf(46, 54, 62)[sizeLevel(ctx)]
 
@@ -97,38 +145,42 @@ object Prefs {
 
 // ───────────────────────── palette ─────────────────────────
 
-class Palette(val dark: Boolean) {
-    val bgTop = if (dark) 0xFF050C22.toInt() else 0xFFF3F9FF.toInt()
-    val bgMid = if (dark) 0xFF040A1B.toInt() else 0xFFE2EFFF.toInt()
-    val bgBottom = if (dark) 0xFF030713.toInt() else 0xFFCFE3FF.toInt()
+class Palette(val dark: Boolean, val hue: Int = 0) {
+    private fun s(color: Int): Int = hueShift(color, hue)
+    val bgTop = s(if (dark) 0xFF050C22.toInt() else 0xFFF3F9FF.toInt())
+    val bgMid = s(if (dark) 0xFF040A1B.toInt() else 0xFFE2EFFF.toInt())
+    val bgBottom = s(if (dark) 0xFF030713.toInt() else 0xFFCFE3FF.toInt())
 
-    val text = if (dark) 0xFFF2F7FF.toInt() else 0xFF0A1B3D.toInt()
-    val textSoft = if (dark) 0xFFA9BCDD.toInt() else 0xFF48628C.toInt()
-    val textFaint = if (dark) 0xFF6F86AD.toInt() else 0xFF7A93B8.toInt()
+    val text = s(if (dark) 0xFFF2F7FF.toInt() else 0xFF0A1B3D.toInt())
+    val textSoft = s(if (dark) 0xFFA9BCDD.toInt() else 0xFF48628C.toInt())
+    val textFaint = s(if (dark) 0xFF6F86AD.toInt() else 0xFF7A93B8.toInt())
 
-    val accent = if (dark) 0xFF3D8BFF.toInt() else 0xFF1D6BFF.toInt()
-    val accentBright = if (dark) 0xFF7CC4FF.toInt() else 0xFF2F8CFF.toInt()
-    val accentDeep = 0xFF1448D6.toInt()
+    val accent = s(if (dark) 0xFF3D8BFF.toInt() else 0xFF1D6BFF.toInt())
+    val accentBright = s(if (dark) 0xFF7CC4FF.toInt() else 0xFF2F8CFF.toInt())
+    val accentDeep = s(0xFF1448D6.toInt())
 
-    val cardTop = if (dark) 0x1CFFFFFF else 0xCCFFFFFF.toInt()
-    val cardBottom = if (dark) 0x08FFFFFF else 0x88FFFFFF.toInt()
-    val cardStroke = if (dark) 0x26FFFFFF else 0x557AA7E8
-    val chip = if (dark) 0x14FFFFFF else 0x1A2F6BD6
+    val cardTop = s(if (dark) 0x1CFFFFFF else 0xCCFFFFFF.toInt())
+    val cardBottom = s(if (dark) 0x08FFFFFF else 0x88FFFFFF.toInt())
+    val cardStroke = s(if (dark) 0x26FFFFFF else 0x557AA7E8)
+    val chip = s(if (dark) 0x14FFFFFF else 0x1A2F6BD6)
 
-    val navTop = if (dark) 0x30182A55 else 0xCCFFFFFF.toInt()
-    val navBottom = if (dark) 0x500A1230 else 0x99EAF3FF.toInt()
-    val navStroke = if (dark) 0x33FFFFFF else 0x667AA7E8
-    val navThumbTop = if (dark) 0x40FFFFFF else 0xFFFFFFFF.toInt()
-    val navThumbBottom = if (dark) 0x1A5AA0FF else 0xCCDDEBFF.toInt()
-    val navThumbStroke = if (dark) 0x4D9CCBFF else 0x806FA4F0.toInt()
-    val navActive = if (dark) 0xFFFFFFFF.toInt() else 0xFF1448D6.toInt()
+    val navTop = s(if (dark) 0x30182A55 else 0xCCFFFFFF.toInt())
+    val navBottom = s(if (dark) 0x500A1230 else 0x99EAF3FF.toInt())
+    val navStroke = s(if (dark) 0x33FFFFFF else 0x667AA7E8)
+    val navThumbTop = s(if (dark) 0x40FFFFFF else 0xFFFFFFFF.toInt())
+    val navThumbBottom = s(if (dark) 0x1A5AA0FF else 0xCCDDEBFF.toInt())
+    val navThumbStroke = s(if (dark) 0x4D9CCBFF else 0x806FA4F0.toInt())
+    val navActive = s(if (dark) 0xFFFFFFFF.toInt() else 0xFF1448D6.toInt())
 
-    val panelTop = if (dark) 0xFF0C1B3F.toInt() else 0xFFF8FBFF.toInt()
-    val panelBottom = if (dark) 0xFF050C22.toInt() else 0xFFE4F0FF.toInt()
-    val panelStroke = if (dark) 0x663D8BFF else 0x777AA7E8
+    val panelTop = s(if (dark) 0xFF0C1B3F.toInt() else 0xFFF8FBFF.toInt())
+    val panelBottom = s(if (dark) 0xFF050C22.toInt() else 0xFFE4F0FF.toInt())
+    val panelStroke = s(if (dark) 0x663D8BFF else 0x777AA7E8)
 
-    val good = 0xFF3DDC97.toInt()
-    val danger = if (dark) 0xFFFF7A8C.toInt() else 0xFFE5384F.toInt()
+    // Text/icons sitting on the accent gradient: dark navy on bright hues.
+    val onAccent = if (((216 + hue) % 360 + 360) % 360 in 35..195) hueShift(0xFF0A1B3D.toInt(), hue) else Color.WHITE
+
+    val good = s(0xFF3DDC97.toInt())
+    val danger = s(if (dark) 0xFFFF7A8C.toInt() else 0xFFE5384F.toInt())
 }
 
 fun Context.glassBg(p: Palette, radiusDp: Float): GradientDrawable {
@@ -139,14 +191,14 @@ fun Context.glassBg(p: Palette, radiusDp: Float): GradientDrawable {
 }
 
 fun Context.glassImg(p: Palette, fallbackRadiusDp: Float, alpha: Int): Drawable {
-    if (p.dark) return GlassDrawable(dpf(fallbackRadiusDp), dp(1).toFloat(), alpha)
+    if (p.dark) return GlassDrawable(dpf(fallbackRadiusDp), dp(1).toFloat(), alpha, p.hue)
     return glassBg(p, fallbackRadiusDp)
 }
 
-fun Context.accentBg(radiusDp: Float): GradientDrawable {
+fun Context.accentBg(p: Palette, radiusDp: Float): GradientDrawable {
     val d = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
-        intArrayOf(0xFF52A8FF.toInt(), 0xFF1F5BFF.toInt())
+        intArrayOf(hueShift(0xFF52A8FF.toInt(), p.hue), hueShift(0xFF1F5BFF.toInt(), p.hue))
     )
     d.cornerRadius = dpf(radiusDp)
     return d
@@ -164,7 +216,8 @@ fun Context.solidBg(color: Int, radiusDp: Float, strokeColor: Int = 0, strokeDp:
 class GlassDrawable(
     private val radiusPx: Float,
     private val strokePx: Float,
-    private var alphaInt: Int
+    private var alphaInt: Int,
+    private val hue: Int = 0
 ) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -187,7 +240,7 @@ class GlassDrawable(
         rect.set(l + strokePx / 2f, t + strokePx / 2f, l + w - strokePx / 2f, t + h - strokePx / 2f)
         fill.shader = LinearGradient(
             l, t, l, t + h,
-            intArrayOf(0xB80F1D40.toInt(), 0xD0070E26.toInt()), null, Shader.TileMode.CLAMP
+            intArrayOf(hueShift(0xB80F1D40.toInt(), hue), hueShift(0xD0070E26.toInt(), hue)), null, Shader.TileMode.CLAMP
         )
         sheen.shader = LinearGradient(
             l, t, l, t + h * 0.7f,
@@ -195,11 +248,11 @@ class GlassDrawable(
         )
         glow.shader = RadialGradient(
             l + w * 0.2f, t + h * 1.1f, kotlin.math.max(w * 0.75f, h * 1.6f),
-            intArrayOf(0x612F7BFF, 0x002F7BFF), null, Shader.TileMode.CLAMP
+            intArrayOf(hueShift(0x612F7BFF, hue), hueShift(0x002F7BFF, hue)), null, Shader.TileMode.CLAMP
         )
         edge.shader = LinearGradient(
             l, t, l + w, t + h,
-            intArrayOf(0x80FFFFFF.toInt(), 0x14FFFFFF, 0x3DA8D4FF),
+            intArrayOf(0x80FFFFFF.toInt(), 0x14FFFFFF, hueShift(0x3DA8D4FF, hue)),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
     }
@@ -230,7 +283,7 @@ class GlassDrawable(
 
 // ───────────────────────── background ─────────────────────────
 
-class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
+class AuroraView(ctx: Context, private val dark: Boolean, private val hue: Int = 0) : View(ctx) {
     private val base = Paint()
     private val g1 = Paint(Paint.ANTI_ALIAS_FLAG)
     private val g2 = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -251,7 +304,8 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
         }
         scrim.color = 0x52000000
         grid.strokeWidth = 1f
-        grid.color = if (dark) 0x09FFFFFF else 0x142F6BD6
+        grid.color = if (dark) 0x09FFFFFF else hueShift(0x142F6BD6, hue)
+        if (hue != 0) wallPaint.colorFilter = hueFilter(hue)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -264,24 +318,24 @@ class AuroraView(ctx: Context, private val dark: Boolean) : View(ctx) {
             wallM.setScale(sc, sc)
             wallM.postTranslate((fw - wb.width * sc) / 2f, (fh - wb.height * sc) / 2f)
         }
-        val p = Palette(dark)
+        val p = Palette(dark, hue)
         base.shader = LinearGradient(
             0f, 0f, 0f, fh,
             intArrayOf(p.bgTop, p.bgMid, p.bgBottom), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
-        val c1 = if (dark) 0xFF2F6BFF.toInt() else 0xFF6FB1FF.toInt()
+        val c1 = if (dark) hueShift(0xFF2F6BFF.toInt(), hue) else hueShift(0xFF6FB1FF.toInt(), hue)
         g1.shader = RadialGradient(
             fw * 0.92f, fh * 0.02f, fw * 1.2f,
             intArrayOf(withAlpha(c1, if (dark) 0.62f else 0.80f), withAlpha(c1, if (dark) 0.20f else 0.28f), withAlpha(c1, 0f)),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
         )
-        val c2 = if (dark) 0xFF1E46D8.toInt() else 0xFF8CC1FF.toInt()
+        val c2 = if (dark) hueShift(0xFF1E46D8.toInt(), hue) else hueShift(0xFF8CC1FF.toInt(), hue)
         g2.shader = RadialGradient(
             0f, fh * 0.46f, fw * 0.95f,
             intArrayOf(withAlpha(c2, if (dark) 0.30f else 0.50f), withAlpha(c2, 0f)),
             floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
         )
-        val c3 = if (dark) 0xFF2A7BFF.toInt() else 0xFF7DB4FF.toInt()
+        val c3 = if (dark) hueShift(0xFF2A7BFF.toInt(), hue) else hueShift(0xFF7DB4FF.toInt(), hue)
         g3.shader = RadialGradient(
             fw, fh * 1.02f, fw * 1.0f,
             intArrayOf(withAlpha(c3, if (dark) 0.30f else 0.55f), withAlpha(c3, 0f)),
@@ -388,7 +442,7 @@ class IconView(ctx: Context, private val ico: Ico) : View(ctx) {
 
 // ───────────────────────── logo (real launcher artwork, true circle for the bubble) ─────────────────────────
 
-class LogoView(ctx: Context, private val circle: Boolean, private val ring: Boolean) : View(ctx) {
+class LogoView(ctx: Context, private val circle: Boolean, private val ring: Boolean, private val hue: Int = 0) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -409,7 +463,8 @@ class LogoView(ctx: Context, private val circle: Boolean, private val ring: Bool
         } catch (e: Exception) {
             bmp = null
         }
-        paint.color = 0xFF2563EB.toInt()
+        paint.color = hueShift(0xFF2563EB.toInt(), hue)
+        if (hue != 0) paint.colorFilter = hueFilter(hue)
         ringPaint.style = Paint.Style.STROKE
     }
 
@@ -432,7 +487,7 @@ class LogoView(ctx: Context, private val circle: Boolean, private val ring: Bool
         if (ring) {
             val r = min(w, h) / 2f
             val inner = ((r - pad * 0.9f) / r).coerceIn(0.2f, 0.95f)
-            val glow = 0xFF4DA8FF.toInt()
+            val glow = hueShift(0xFF4DA8FF.toInt(), hue)
             haloPaint.shader = RadialGradient(
                 w / 2f, h / 2f, r,
                 intArrayOf(withAlpha(glow, 0f), withAlpha(glow, 0.55f), withAlpha(glow, 0f)),
@@ -454,7 +509,7 @@ class LogoView(ctx: Context, private val circle: Boolean, private val ring: Bool
             c.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, paint)
         }
         if (ring) {
-            ringPaint.color = withAlpha(0xFF9ADBFF.toInt(), 0.6f)
+            ringPaint.color = withAlpha(hueShift(0xFF9ADBFF.toInt(), hue), 0.6f)
             ringPaint.strokeWidth = dpf(1.2f)
             c.drawCircle(w / 2f, h / 2f, half - pad, ringPaint)
         }
@@ -501,6 +556,7 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
                 useImages = false
             }
         }
+        if (pal.hue != 0) imgPaint.colorFilter = hueFilter(pal.hue)
         line.style = Paint.Style.STROKE
         arcPaint.style = Paint.Style.STROKE
         arcPaint.strokeCap = Paint.Cap.ROUND
@@ -589,12 +645,12 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         face.shader = RadialGradient(
             cx - discR * 0.25f, cy - discR * 0.35f, discR * 1.5f,
             intArrayOf(
-                if (pal.dark) 0xFF1A2E55.toInt() else 0xFFFFFFFF.toInt(),
-                if (pal.dark) 0xFF060C1F.toInt() else 0xFFD3E6FF.toInt()
+                if (pal.dark) hueShift(0xFF1A2E55.toInt(), pal.hue) else 0xFFFFFFFF.toInt(),
+                if (pal.dark) hueShift(0xFF060C1F.toInt(), pal.hue) else hueShift(0xFFD3E6FF.toInt(), pal.hue)
             ),
             null, Shader.TileMode.CLAMP
         )
-        val gc = if (pal.dark) 0xFF2F7BFF.toInt() else 0xFF3D8BFF.toInt()
+        val gc = hueShift(if (pal.dark) 0xFF2F7BFF.toInt() else 0xFF3D8BFF.toInt(), pal.hue)
         halo.shader = RadialGradient(
             cx, cy, s * 0.5f,
             intArrayOf(withAlpha(gc, 0f), withAlpha(gc, 0.36f), withAlpha(gc, 0.20f), withAlpha(gc, 0f)),
@@ -602,7 +658,7 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         )
         comet.shader = SweepGradient(
             cx, cy,
-            intArrayOf(0x002FA8FF, 0xFFA8E6FF.toInt(), 0xFFA8E6FF.toInt()),
+            intArrayOf(hueShift(0x002FA8FF, pal.hue), hueShift(0xFFA8E6FF.toInt(), pal.hue), hueShift(0xFFA8E6FF.toInt(), pal.hue)),
             floatArrayOf(0f, 0.6f, 1f)
         )
     }
@@ -618,14 +674,14 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         val discR = s * 0.30f
         val ringR = s * 0.345f
         val ringW = s * 0.022f
-        val glowC = 0xFF5CB8FF.toInt()
+        val glowC = hueShift(0xFF5CB8FF.toInt(), pal.hue)
 
         if (lit > 0f) {
             halo.alpha = (255f * lit * amp * 0.95f).toInt().coerceIn(0, 255)
             c.drawCircle(cx, cy, s * 0.5f, halo)
         }
         if (burst >= 0f) {
-            line.color = withAlpha(0xFF8FD6FF.toInt(), (1f - burst) * 0.7f)
+            line.color = withAlpha(hueShift(0xFF8FD6FF.toInt(), pal.hue), (1f - burst) * 0.7f)
             line.strokeWidth = ringW * (1.7f - burst)
             c.drawCircle(cx, cy, lerp(ringR, s * 0.5f, burst), line)
         }
@@ -638,19 +694,19 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         }
 
         c.drawCircle(cx, cy, discR, face)
-        line.color = if (pal.dark) 0x1AFFFFFF else 0x332F6BD6
+        line.color = if (pal.dark) 0x1AFFFFFF else hueShift(0x332F6BD6, pal.hue)
         line.strokeWidth = dpf(1f)
         c.drawCircle(cx, cy, discR, line)
 
-        val offRing = if (pal.dark) 0xFF1C2F5C.toInt() else 0xFFB7CCEE.toInt()
-        val onRing = if (pal.dark) 0xFF6CC0FF.toInt() else 0xFF2F8CFF.toInt()
+        val offRing = hueShift(if (pal.dark) 0xFF1C2F5C.toInt() else 0xFFB7CCEE.toInt(), pal.hue)
+        val onRing = hueShift(if (pal.dark) 0xFF6CC0FF.toInt() else 0xFF2F8CFF.toInt(), pal.hue)
         line.color = lerpColor(offRing, onRing, lit)
         line.strokeWidth = ringW
         c.drawCircle(cx, cy, ringR, line)
 
         if (lit > 0f) {
             ringRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
-            arcPaint.color = withAlpha(0xFFC4EEFF.toInt(), 0.9f * lit * amp)
+            arcPaint.color = withAlpha(hueShift(0xFFC4EEFF.toInt(), pal.hue), 0.9f * lit * amp)
             arcPaint.strokeWidth = ringW * 1.2f
             c.drawArc(ringRect, -122f, 64f, false, arcPaint)
             c.drawArc(ringRect, 58f, 64f, false, arcPaint)
@@ -668,9 +724,9 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
 
         val gR = s * 0.105f
         glyphRect.set(cx - gR, cy - gR, cx + gR, cy + gR)
-        val offGlyph = if (pal.dark) 0xFF4F6AA3.toInt() else 0xFF7F9AC4.toInt()
+        val offGlyph = hueShift(if (pal.dark) 0xFF4F6AA3.toInt() else 0xFF7F9AC4.toInt(), pal.hue)
         if (lit > 0f) {
-            glyph.color = withAlpha(0xFF7CC4FF.toInt(), 0.32f * lit * amp)
+            glyph.color = withAlpha(hueShift(0xFF7CC4FF.toInt(), pal.hue), 0.32f * lit * amp)
             glyph.strokeWidth = s * 0.075f
             c.drawArc(glyphRect, -50f, 280f, false, glyph)
             c.drawLine(cx, cy - gR * 1.18f, cx, cy - gR * 0.12f, glyph)
@@ -695,7 +751,7 @@ class PowerButton(ctx: Context, private val pal: Palette) : View(ctx) {
         }
         val ringR = s * 0.386f
         if (burst >= 0f) {
-            line.color = withAlpha(0xFF8FD6FF.toInt(), (1f - burst) * 0.7f)
+            line.color = withAlpha(hueShift(0xFF8FD6FF.toInt(), pal.hue), (1f - burst) * 0.7f)
             line.strokeWidth = s * 0.02f * (1.7f - burst)
             c.drawCircle(cx, cy, lerp(ringR, s * 0.5f, burst), line)
         }
@@ -756,7 +812,7 @@ class Segmented(
     init {
         background = ctx.solidBg(pal.chip, 16f, pal.cardStroke, 1)
         setPadding(dp(4), dp(4), dp(4), dp(4))
-        thumb.background = ctx.accentBg(13f)
+        thumb.background = ctx.accentBg(pal, 13f)
         addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL
@@ -777,7 +833,7 @@ class Segmented(
 
     private fun paintLabels() {
         for (i in tvs.indices) {
-            tvs[i].setTextColor(if (i == index) Color.WHITE else pal.textSoft)
+            tvs[i].setTextColor(if (i == index) pal.onAccent else pal.textSoft)
         }
     }
 
@@ -830,7 +886,7 @@ class PillNav(
 
     init {
         if (pal.dark) {
-            background = GlassDrawable(dpf(34f), dp(1).toFloat(), 255)
+            background = GlassDrawable(dpf(34f), dp(1).toFloat(), 255, pal.hue)
         } else {
             val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navTop, pal.navBottom))
             bg.cornerRadius = dpf(34f)
@@ -923,7 +979,7 @@ class PillNav(
 }
 
 // Dark pill with a soft cyan-to-blue glow around its edge (home search bar).
-class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float) : Drawable() {
+class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float, private val hue: Int = 0) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -946,9 +1002,9 @@ class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float) 
         rect.set(l + marginPx, t + marginPx, l + w - marginPx, t + h - marginPx)
         fill.shader = LinearGradient(
             0f, rect.top, 0f, rect.bottom,
-            intArrayOf(0xF2060D24.toInt(), 0xF2030918.toInt()), null, Shader.TileMode.CLAMP
+            intArrayOf(hueShift(0xF2060D24.toInt(), hue), hueShift(0xF2030918.toInt(), hue)), null, Shader.TileMode.CLAMP
         )
-        val cols = intArrayOf(0xFF8FD6FF.toInt(), 0xFF3D8BFF.toInt(), 0xFF5B6CFF.toInt())
+        val cols = intArrayOf(hueShift(0xFF8FD6FF.toInt(), hue), hueShift(0xFF3D8BFF.toInt(), hue), hueShift(0xFF5B6CFF.toInt(), hue))
         val pos = floatArrayOf(0f, 0.55f, 1f)
         edge.shader = LinearGradient(rect.left, 0f, rect.right, 0f, cols, pos, Shader.TileMode.CLAMP)
         glow.shader = LinearGradient(rect.left, 0f, rect.right, 0f, cols, pos, Shader.TileMode.CLAMP)
@@ -974,4 +1030,117 @@ class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float) 
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+// ───────────────────────── App Customization hue slider ─────────────────────────
+// Rainbow track (always the full spectrum), centre tick at 0, accent thumb.
+// Dragging reports every value; releasing reports once so the caller can
+// rebuild with the final palette. Double-tap asks for a reset.
+
+class HueSlider(ctx: Context, private val pal: Palette, initial: Int) : View(ctx) {
+    var onChange: ((Int) -> Unit)? = null
+    var onRelease: ((Int) -> Unit)? = null
+    var onDoubleTap: (() -> Unit)? = null
+
+    var value: Int = initial.coerceIn(-180, 180)
+        private set
+
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var lastDownAt = 0L
+    private var dragging = false
+
+    init {
+        thumbEdge.style = Paint.Style.STROKE
+        thumbEdge.color = Color.WHITE
+        contentDescription = "App colour hue"
+    }
+
+    fun setValue(v: Int, notify: Boolean) {
+        val nv = v.coerceIn(-180, 180)
+        if (nv == value) return
+        value = nv
+        invalidate()
+        if (notify) onChange?.invoke(value)
+    }
+
+    private fun thumbCx(): Float {
+        val pad = dpf(16f)
+        val usable = (width - pad * 2f).coerceAtLeast(1f)
+        return pad + usable * (value + 180) / 360f
+    }
+
+    private fun valueAt(x: Float): Int {
+        val pad = dpf(16f)
+        val usable = (width - pad * 2f).coerceAtLeast(1f)
+        val t = ((x - pad) / usable).coerceIn(0f, 1f)
+        return (t * 360f - 180f).toInt().coerceIn(-180, 180)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        val pad = dpf(16f)
+        // Spectrum anchored to the accent: the centre of the track is the
+        // default blue, the ends are its opposite hue.
+        val cols = IntArray(13) { i ->
+            val hsv = floatArrayOf(((216f + (i * 30f - 180f)) % 360f + 360f) % 360f, 0.85f, 0.95f)
+            Color.HSVToColor(hsv)
+        }
+        trackPaint.shader = LinearGradient(pad, 0f, w - pad, 0f, cols, null, Shader.TileMode.CLAMP)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val pad = dpf(16f)
+        val cy = height / 2f
+        val th = dpf(7f)
+        rect.set(pad, cy - th, width - pad, cy + th)
+        c.drawRoundRect(rect, th, th, trackPaint)
+        tickPaint.color = 0xD9FFFFFF.toInt()
+        val tickW = dpf(1f)
+        c.drawRoundRect(width / 2f - tickW, cy - dpf(9f), width / 2f + tickW, cy + dpf(9f), tickW, tickW, tickPaint)
+        val cx = thumbCx()
+        val r = dpf(13f)
+        thumbPaint.color = hueShift(0xFF3D8BFF.toInt(), value)
+        c.drawCircle(cx, cy, r, thumbPaint)
+        thumbEdge.strokeWidth = dpf(3f)
+        c.drawCircle(cx, cy, r - dpf(1.5f), thumbEdge)
+        glossPaint.color = 0x59FFFFFF
+        c.drawCircle(cx - r * 0.35f, cy - r * 0.4f, r * 0.32f, glossPaint)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val now = e.eventTime
+                if (now - lastDownAt < 320L) {
+                    lastDownAt = 0L
+                    onDoubleTap?.invoke()
+                    return true
+                }
+                lastDownAt = now
+                dragging = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                setValue(valueAt(e.x), true)
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging) setValue(valueAt(e.x), true)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragging) {
+                    dragging = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    onRelease?.invoke(value)
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(e)
+    }
 }

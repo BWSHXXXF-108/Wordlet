@@ -53,7 +53,7 @@ class FloatingService : Service() {
         super.onCreate()
         running = true
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        pal = Palette(Prefs.isDark(this))
+        pal = Palette(Prefs.isDark(this), Prefs.accentHue(this))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,7 +99,7 @@ class FloatingService : Service() {
     private fun addBubble() {
         val dm = resources.displayMetrics
         val size = dp(Prefs.bubbleDp(this)) + dp(12)
-        val v = LogoView(this, true, true)
+        val v = LogoView(this, true, true, Prefs.accentHue(this))
         val lp = WindowManager.LayoutParams(
             size, size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -219,7 +219,7 @@ class FloatingService : Service() {
     // ───────────────── search window ─────────────────
 
     private fun buildPanel() {
-        pal = Palette(Prefs.isDark(this))
+        pal = Palette(Prefs.isDark(this), Prefs.accentHue(this))
         val themed = ContextThemeWrapper(
             this,
             if (pal.dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
@@ -258,7 +258,7 @@ class FloatingService : Service() {
     }
 
     private fun showPanel(word: String?) {
-        if (panel != null && pal.dark != Prefs.isDark(this)) destroyPanel()
+        if (panel != null && (pal.dark != Prefs.isDark(this) || pal.hue != Prefs.accentHue(this))) destroyPanel()
         if (closing) {
             val old = panel
             if (old != null) {

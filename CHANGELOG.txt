@@ -1,3 +1,4 @@
 v2.7 - Export / Import history as a file (no duplicates).
 Windows v3.1 - App Customization: accent hue slider in Settings, with reset to the default blue.
 Windows v3.1.1 - Hue shift now applies globally: background, artwork, logos, base surfaces and text tints.
+Android v2.8 - App Customization hue slider with the same global shift: background, artwork, logos, base surfaces and text tints.

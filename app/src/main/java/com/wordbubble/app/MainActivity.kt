@@ -7,7 +7,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.animation.ValueAnimator
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -87,7 +89,7 @@ class MainActivity : Activity() {
         super.onResume()
         val action = pendingAction
         pendingAction = null
-        if (Prefs.isDark(this) != pal.dark) {
+        if (Prefs.isDark(this) != pal.dark || Prefs.accentHue(this) != pal.hue) {
             build(false)
         } else if (tab == 2) {
             renderTab(false)
@@ -104,7 +106,7 @@ class MainActivity : Activity() {
         sheet = null
         sheetPanel = null
         sheetClosing = false
-        pal = Palette(Prefs.isDark(this))
+        pal = Palette(Prefs.isDark(this), Prefs.accentHue(this))
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = pal.bgBottom
         var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -115,7 +117,7 @@ class MainActivity : Activity() {
         window.setBackgroundDrawable(ColorDrawable(pal.bgBottom))
 
         frame = FrameLayout(this)
-        frame.addView(AuroraView(this, pal.dark), FrameLayout.LayoutParams(MATCH, MATCH))
+        frame.addView(AuroraView(this, pal.dark, pal.hue), FrameLayout.LayoutParams(MATCH, MATCH))
 
         scroll = object : ScrollView(this) {
             override fun getTopFadingEdgeStrength(): Float = 0f
@@ -238,9 +240,9 @@ class MainActivity : Activity() {
     }
 
     private fun pillButton(text: String, onClick: () -> Unit): TextView {
-        val b = tv(text, 14f, Color.WHITE, 1)
+        val b = tv(text, 14f, pal.onAccent, 1)
         b.gravity = Gravity.CENTER
-        b.background = accentBg(16f)
+        b.background = accentBg(pal, 16f)
         b.setPadding(dp(18), dp(14), dp(18), dp(14))
         b.setOnClickListener { onClick() }
         pressFx(b)
@@ -264,7 +266,7 @@ class MainActivity : Activity() {
         val top = LinearLayout(this)
         top.orientation = LinearLayout.HORIZONTAL
         top.gravity = Gravity.CENTER_VERTICAL
-        top.addView(LogoView(this, false, false), LinearLayout.LayoutParams(dp(38), dp(38)))
+        top.addView(LogoView(this, false, false, pal.hue), LinearLayout.LayoutParams(dp(38), dp(38)))
         val name = tv("Wordlet", 21f, pal.text, 2)
         name.setPadding(dp(12), 0, 0, 0)
         top.addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -543,6 +545,7 @@ class MainActivity : Activity() {
             lp(MATCH, WRAP, 14)
         )
         content.addView(c1, lp(MATCH, WRAP, 8))
+        content.addView(buildHueCard(), lp(MATCH, WRAP, 12))
 
         content.addView(section("FLOATING BUBBLE"), lp(MATCH, WRAP, 22))
         val c2 = card()
@@ -555,7 +558,7 @@ class MainActivity : Activity() {
         txt.addView(tv("How the bubble looks while you read.", 12f, pal.textFaint, 0), lp(WRAP, WRAP, 2))
         headRow.addView(txt, LinearLayout.LayoutParams(0, WRAP, 1f))
         val stage = FrameLayout(this)
-        val prev = LogoView(this, true, true)
+        val prev = LogoView(this, true, true, pal.hue)
         prev.alpha = Prefs.idleAlpha(this)
         stage.addView(
             prev,
@@ -626,9 +629,9 @@ class MainActivity : Activity() {
         t4.addView(tv("Display over other apps", 16f, pal.text, 1))
         t4.addView(tv("Needed to float the bubble above videos and pages.", 12f, pal.textFaint, 0), lp(MATCH, WRAP, 2))
         c4.addView(t4, LinearLayout.LayoutParams(0, WRAP, 1f))
-        val status = tv(if (allowed) "Allowed" else "Allow", 12f, if (allowed) pal.good else Color.WHITE, 1)
+        val status = tv(if (allowed) "Allowed" else "Allow", 12f, if (allowed) pal.good else pal.onAccent, 1)
         status.setPadding(dp(14), dp(8), dp(14), dp(8))
-        status.background = if (allowed) solidBg(withAlpha(pal.good, 0.14f), 100f) else accentBg(100f)
+        status.background = if (allowed) solidBg(withAlpha(pal.good, 0.14f), 100f) else accentBg(pal, 100f)
         c4.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
         if (!allowed) {
             c4.setOnClickListener { openOverlaySettings() }
@@ -643,9 +646,100 @@ class MainActivity : Activity() {
         author.gravity = Gravity.CENTER
         author.letterSpacing = 0.22f
         content.addView(author, lp(MATCH, WRAP, 4))
-        val ver = tv("Wordlet 2.4", 11f, pal.textFaint, 0)
+        val ver = tv("Wordlet 2.8", 11f, pal.textFaint, 0)
         ver.gravity = Gravity.CENTER
         content.addView(ver, lp(MATCH, WRAP, 4))
+    }
+
+    // App Customization: global hue shift, mirroring the Windows slider.
+    // While dragging, a colour-matrix layer previews the shift over the whole
+    // window; on release the UI rebuilds with the final palette.
+    private fun buildHueCard(): LinearLayout {
+        val c = card()
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val titles = LinearLayout(this)
+        titles.orientation = LinearLayout.VERTICAL
+        titles.addView(tv("App Customization", 16f, pal.text, 1))
+        titles.addView(
+            tv("Shift the whole colour palette \u2014 background, artwork and accents together.", 12f, pal.textFaint, 0),
+            lp(MATCH, WRAP, 2)
+        )
+        head.addView(titles, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val chip = tv(hueLabel(pal.hue), 12f, pal.accentBright, 1)
+        chip.setPadding(dp(12), dp(6), dp(12), dp(6))
+        chip.background = solidBg(pal.chip, 100f, pal.cardStroke, 1)
+        val chipLp = LinearLayout.LayoutParams(WRAP, WRAP)
+        chipLp.leftMargin = dp(12)
+        head.addView(chip, chipLp)
+        c.addView(head)
+
+        val slider = HueSlider(this, pal, pal.hue)
+        val reset = tv("Reset to blue", 13f, pal.textSoft, 1)
+        reset.gravity = Gravity.CENTER
+        reset.setPadding(dp(18), dp(11), dp(18), dp(11))
+        reset.background = solidBg(pal.chip, 100f, pal.cardStroke, 1)
+        fun paintReset(v: Int) {
+            reset.alpha = if (v == 0) 0.45f else 1f
+            chip.text = hueLabel(v)
+        }
+        paintReset(pal.hue)
+        slider.onChange = { v ->
+            paintReset(v)
+            previewHue(v - pal.hue)
+        }
+        slider.onRelease = { v -> commitHue(v) }
+        slider.onDoubleTap = { animateHueToZero(slider) }
+        c.addView(slider, lp(MATCH, dp(44), 10))
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(tv("-180\u00B0", 12f, pal.textFaint, 0))
+        val resetLp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        resetLp.leftMargin = dp(14)
+        resetLp.rightMargin = dp(14)
+        row.addView(reset, resetLp)
+        row.addView(tv("+180\u00B0", 12f, pal.textFaint, 0))
+        c.addView(row, lp(MATCH, WRAP, 2))
+        reset.setOnClickListener { animateHueToZero(slider) }
+        pressFx(reset, 0.97f)
+        return c
+    }
+
+    private fun previewHue(delta: Int) {
+        if (delta == 0) {
+            frame.setLayerType(View.LAYER_TYPE_NONE, null)
+        } else {
+            val p = Paint()
+            p.colorFilter = hueFilter(delta)
+            frame.setLayerType(View.LAYER_TYPE_HARDWARE, p)
+        }
+    }
+
+    private fun commitHue(v: Int) {
+        frame.setLayerType(View.LAYER_TYPE_NONE, null)
+        if (v == pal.hue) return
+        Prefs.setAccentHue(this, v)
+        val y = scroll.scrollY
+        build(false)
+        scroll.post { scroll.scrollTo(0, y) }
+        refreshBubble()
+    }
+
+    private fun animateHueToZero(slider: HueSlider) {
+        if (slider.value == 0) return
+        val a = ValueAnimator.ofInt(slider.value, 0)
+        a.duration = 380L
+        a.interpolator = DecelerateInterpolator()
+        a.addUpdateListener { slider.setValue(it.animatedValue as Int, true) }
+        a.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                commitHue(0)
+            }
+        })
+        a.start()
     }
 
     private val reqExport = 41
@@ -763,7 +857,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.background = if (pal.dark) GlowBarDrawable(dpf(20f), g.toFloat())
+        bar.background = if (pal.dark) GlowBarDrawable(dpf(20f), g.toFloat(), pal.hue)
         else android.graphics.drawable.InsetDrawable(glassBg(pal, 20f), g)
         bar.setPadding(g + dp(16), g + dp(6), g + dp(6), g + dp(6))
 
@@ -780,10 +874,10 @@ class MainActivity : Activity() {
         bar.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
 
         val go = FrameLayout(this)
-        go.background = if (pal.dark) solidBg(0xFF0E1E4A.toInt(), 14f, withAlpha(pal.accentBright, 0.55f), 1)
-        else accentBg(14f)
+        go.background = if (pal.dark) solidBg(hueShift(0xFF0E1E4A.toInt(), pal.hue), 14f, withAlpha(pal.accentBright, 0.55f), 1)
+        else accentBg(pal, 14f)
         val gi = IconView(this, Ico.SEARCH)
-        gi.tint = Color.WHITE
+        gi.tint = pal.onAccent
         go.addView(gi, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
         pressFx(go)
         bar.addView(go, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -822,7 +916,7 @@ class MainActivity : Activity() {
         if (sheetClosing) return
         val overlay = FrameLayout(this)
         val scrim = View(this)
-        scrim.setBackgroundColor(0xB002050F.toInt())
+        scrim.setBackgroundColor(hueShift(0xB002050F.toInt(), pal.hue))
         scrim.alpha = 0f
         scrim.setOnClickListener { closeResult() }
         overlay.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
