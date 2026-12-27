@@ -22,7 +22,8 @@
   };
   // ───────── appearance: Light / Dark base + accent hue ─────────
   // The hue is a shift in degrees from the default blue (0), like Hue/Saturation
-  // in After Effects. Only the accent colours move; the base theme stays locked.
+  // in After Effects. The whole palette moves together: accents, base surfaces,
+  // text tints, background and artwork. Search results are web content and stay.
   const clampHue = v => Math.max(-180, Math.min(180, Math.round(Number(v) || 0)));
   let hue = 0, hueDragging = false, hueTimer = null, hueTween = null, hueResetTimer = null;
   const hueName = v => {
@@ -124,7 +125,7 @@
     return (
       '<div class="hhead"><div class="tt"><h2>Settings</h2><p>Make Wordlet feel like yours.</p></div></div>' +
       '<div class="sec">APPEARANCE</div><div class="card glass"><h4>Theme</h4><p>Dark is the default. Auto follows Windows.</p>' + seg('s-theme', ['Dark', 'Light', 'Auto'], ['dark', 'light', 'auto'].indexOf(st.theme)) + '</div>' +
-      '<div class="card glass"><div class="huehead"><div class="t"><h4>App Customization</h4><p>Shift the accent colour. The Light / Dark base stays exactly as it is.</p></div>' +
+      '<div class="card glass"><div class="huehead"><div class="t"><h4>App Customization</h4><p>Shift the whole colour palette \u2014 background, artwork and accents together.</p></div>' +
       '<span class="hueval" id="hue-val">' + hueLabel(hue) + '</span></div>' +
       '<div class="huewrap"><input type="range" id="hue" min="-180" max="180" step="1" value="' + hue + '" aria-label="Accent hue shift" title="Double-click to reset to blue"><i class="tick"></i></div>' +
       '<div class="huerow"><span>\u2212180\u00B0</span><button class="huereset" id="hue-reset"' + (hue === 0 ? ' disabled' : '') + '>Reset to blue</button><span>+180\u00B0</span></div></div>' +

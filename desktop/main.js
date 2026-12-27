@@ -34,9 +34,45 @@ function resolved() {
   if (t === 'auto') return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   return 'dark';
 }
-const overlay = dark => ({ color: dark ? '#050c22' : '#e2efff', symbolColor: dark ? '#f2f7ff' : '#0a1b3d', height: 38 });
 // Accent hue shift in degrees: 0 is the default blue, the slider runs -180..180.
 const accentHue = () => clamp(Math.round(Number(store.get('accentHue')) || 0), -180, 180);
+// Window chrome (title-bar overlay + background) follows the same hue shift.
+const hslHex = (h, s, l) => {
+  h = (((h % 360) + 360) % 360) / 360; s /= 100; l /= 100;
+  const f = n => {
+    const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l);
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return '#' + f(0) + f(8) + f(4);
+};
+const chromeColors = dark => dark
+  ? { bg: hslHex(226 + accentHue(), 74, 8), symbol: hslHex(217 + accentHue(), 100, 97) }
+  : { bg: hslHex(213 + accentHue(), 100, 94), symbol: hslHex(220 + accentHue(), 72, 14) };
+const overlay = dark => ({ color: chromeColors(dark).bg, symbolColor: chromeColors(dark).symbol, height: 38 });
+// Tray + window icons are image assets, so rotate their pixels by the same hue.
+const iconCache = {};
+function rotatedIcon(file, size) {
+  const key = file + ':' + size;
+  if (!iconCache[key]) {
+    const img = nativeImage.createFromPath(file).resize({ width: size, height: size });
+    iconCache[key] = { size: img.getSize(), bitmap: Buffer.from(img.getBitmap()) };
+  }
+  const { size: sz, bitmap } = iconCache[key];
+  const out = Buffer.from(bitmap);
+  const a = accentHue() * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
+  const m = [
+    0.213 + c * 0.787 - n * 0.213, 0.715 - c * 0.715 - n * 0.715, 0.072 - c * 0.072 + n * 0.928,
+    0.213 - c * 0.213 + n * 0.143, 0.715 + c * 0.285 + n * 0.140, 0.072 - c * 0.072 - n * 0.283,
+    0.213 - c * 0.213 - n * 0.787, 0.715 - c * 0.715 + n * 0.715, 0.072 + c * 0.928 + n * 0.072
+  ];
+  for (let i = 0; i < out.length; i += 4) { // bitmap is BGRA
+    const b = bitmap[i], g = bitmap[i + 1], r = bitmap[i + 2];
+    out[i]     = Math.max(0, Math.min(255, m[6] * r + m[7] * g + m[8] * b));
+    out[i + 1] = Math.max(0, Math.min(255, m[3] * r + m[4] * g + m[5] * b));
+    out[i + 2] = Math.max(0, Math.min(255, m[0] * r + m[1] * g + m[2] * b));
+  }
+  return nativeImage.createFromBitmap(out, { width: sz.width, height: sz.height });
+}
 function broadcast(ch, data) {
   for (const w of [main, bubble, panel]) if (w && !w.isDestroyed()) w.webContents.send(ch, data);
 }
@@ -56,7 +92,7 @@ function createMain() {
   const wa = screen.getPrimaryDisplay().workArea;
   main = new BrowserWindow({
     width: 480, height: Math.min(780, wa.height - 24), minWidth: 400, minHeight: 540, show: false,
-    backgroundColor: dark ? '#050c22' : '#e2efff', title: 'Wordlet', icon: R('assets', 'logo.png'),
+    backgroundColor: chromeColors(dark).bg, title: 'Wordlet', icon: rotatedIcon(R('assets', 'logo.png'), 64),
     titleBarStyle: 'hidden', titleBarOverlay: overlay(dark),
     webPreferences: { preload: PRELOAD, contextIsolation: true, webviewTag: true }
   });
@@ -73,7 +109,7 @@ function showMain() {
 
 // ───────────── tray ─────────────
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(R('assets', 'tray.png')).resize({ width: 16, height: 16 }));
+  tray = new Tray(rotatedIcon(R('assets', 'tray.png'), 16));
   tray.setToolTip('Wordlet');
   tray.on('click', showMain);
   updateTray();
@@ -253,12 +289,14 @@ ipcMain.handle('settings:set', (_e, k, v) => {
   if (!['theme', 'accentHue', 'idle', 'size', 'openAtLogin'].includes(k)) return snapshot();
   if (k === 'accentHue') v = clamp(Math.round(Number(v) || 0), -180, 180);
   store.set(k, v);
-  if (k === 'theme') {
+  if (k === 'theme' || k === 'accentHue') {
     const dark = resolved() === 'dark';
     if (main && !main.isDestroyed()) {
-      main.setBackgroundColor(dark ? '#050c22' : '#e2efff');
+      main.setBackgroundColor(chromeColors(dark).bg);
       try { main.setTitleBarOverlay(overlay(dark)); } catch (e) { /* ignore */ }
+      if (k === 'accentHue') main.setIcon(rotatedIcon(R('assets', 'logo.png'), 64));
     }
+    if (k === 'accentHue' && tray) tray.setImage(rotatedIcon(R('assets', 'tray.png'), 16));
   }
   if (k === 'size' && store.get('bubbleOn') && bubble) {
     closePanelNow();

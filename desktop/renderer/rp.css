@@ -2,12 +2,21 @@
 .rp {
   display: flex; flex-direction: column; width: 100%; height: 100%; padding: 14px; border-radius: 26px; overflow: hidden;
   position: relative; border: 1px solid hsl(calc(215 + var(--hue)) 100% 81% / .30);
-  background: linear-gradient(rgba(0,0,0,.15), rgba(0,0,0,.15)), url(assets/bg_wave.jpg) center / cover;
-  box-shadow: 0 16px 44px rgba(0,8,40,.55), inset 0 1px 0 rgba(255,255,255,.25);
+  background: hsl(calc(226 + var(--hue)) 74% 8%);
+  box-shadow: 0 16px 44px hsl(calc(228 + var(--hue)) 100% 8% / .55), inset 0 1px 0 rgba(255,255,255,.25);
 }
-[data-theme="light"] .rp { background: linear-gradient(180deg, #f8fbff, #e4f0ff); border-color: var(--stroke); box-shadow: 0 16px 44px hsl(calc(214 + var(--hue)) 63% 41% / .28); }
+/* the wave artwork lives on its own layer so it can hue-shift without
+   shifting the search results (web content) sitting above it */
+.rp::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(rgba(0,0,0,.15), rgba(0,0,0,.15)), url(assets/bg_wave.jpg) center / cover;
+  filter: hue-rotate(calc(var(--hue) * 1deg));
+}
+.rp > * { position: relative; z-index: 1; }
+[data-theme="light"] .rp { background: hsl(calc(213 + var(--hue)) 100% 95%); border-color: var(--stroke); box-shadow: 0 16px 44px hsl(calc(214 + var(--hue)) 63% 41% / .28); }
+[data-theme="light"] .rp::before { background: linear-gradient(180deg, #f8fbff, #e4f0ff); }
 .rp-head { display: flex; align-items: center; gap: 10px; }
-.rp-head img { width: 30px; height: 30px; }
+.rp-head img { width: 30px; height: 30px; filter: hue-rotate(calc(var(--hue) * 1deg)); }
 .rp-head span { flex: 1; font-weight: 700; font-size: 16px; }
 .rp-x { width: 34px; height: 34px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; color: var(--soft); }
 .rp-x svg { width: 16px; height: 16px; }
