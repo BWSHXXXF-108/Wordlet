@@ -1,15 +1,26 @@
-:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --hue: 0; }
+/* Accent colours are the original blues with --hue added, so 0 is exactly the
+   default blue theme and the slider shifts only the accent. The Light / Dark
+   base surfaces, text and semantic colours below stay locked. */
 [data-theme="dark"] {
-  --text:#f2f7ff; --soft:#a9bcdd; --faint:#6f86ad; --accent:#3d8bff; --bright:#7cc4ff;
+  --text:#f2f7ff; --soft:#a9bcdd; --faint:#6f86ad;
+  --accent:hsl(calc(216 + var(--hue)) 100% 62%); --bright:hsl(calc(207 + var(--hue)) 100% 74%);
   --chip:rgba(255,255,255,.08); --stroke:rgba(255,255,255,.15);
-  --card-a:rgba(14,28,64,.58); --card-b:rgba(7,14,38,.70); --glow:rgba(47,123,255,.36);
+  --card-a:rgba(14,28,64,.58); --card-b:rgba(7,14,38,.70); --glow:hsl(calc(218 + var(--hue)) 100% 59% / .36);
   --good:#3ddc97; --danger:#ff7a8c; --field:rgba(4,9,26,.72); --navActive:#fff;
 }
 [data-theme="light"] {
-  --text:#0a1b3d; --soft:#48628c; --faint:#7a93b8; --accent:#1d6bff; --bright:#2f8cff;
-  --chip:rgba(47,107,214,.10); --stroke:rgba(122,167,232,.50);
-  --card-a:rgba(255,255,255,.82); --card-b:rgba(255,255,255,.55); --glow:rgba(111,177,255,.42);
-  --good:#12b574; --danger:#e5384f; --field:rgba(255,255,255,.85); --navActive:#1448d6;
+  --text:#0a1b3d; --soft:#48628c; --faint:#7a93b8;
+  --accent:hsl(calc(219 + var(--hue)) 100% 56%); --bright:hsl(calc(213 + var(--hue)) 100% 59%);
+  --chip:hsl(calc(218 + var(--hue)) 63% 51% / .10); --stroke:hsl(calc(215 + var(--hue)) 71% 69% / .50);
+  --card-a:rgba(255,255,255,.82); --card-b:rgba(255,255,255,.55); --glow:hsl(calc(212 + var(--hue)) 100% 72% / .42);
+  --good:#12b574; --danger:#e5384f; --field:rgba(255,255,255,.85); --navActive:hsl(calc(224 + var(--hue)) 83% 46%);
+}
+:root {
+  --grad-a:hsl(calc(210 + var(--hue)) 100% 66%); --grad-b:hsl(calc(224 + var(--hue)) 100% 56%);
+  --grad:linear-gradient(135deg, var(--grad-a), var(--grad-b));
+  --accent-pale:hsl(calc(202 + var(--hue)) 100% 78%); --accent-end:hsl(calc(234 + var(--hue)) 100% 68%);
+  --accent-ring:hsl(calc(201 + var(--hue)) 100% 80%);
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
@@ -26,7 +37,8 @@ input { font: inherit; color: var(--text); }
   -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
   box-shadow: 0 12px 34px rgba(0,5,25,.30), inset 0 1px 0 rgba(255,255,255,.16);
 }
-[data-theme="light"] .glass { box-shadow: 0 10px 28px rgba(40,90,170,.16), inset 0 1px 0 rgba(255,255,255,.9); }
-.grad-btn { background: linear-gradient(135deg, #52a8ff, #1f5bff); color: #fff; border-radius: 14px; box-shadow: 0 6px 18px rgba(31,91,255,.30); transition: transform .12s, filter .15s; }
+[data-theme="light"] .glass { box-shadow: 0 10px 28px hsl(calc(214 + var(--hue)) 63% 41% / .16), inset 0 1px 0 rgba(255,255,255,.9); }
+.grad-btn { background: var(--grad); color: #fff; border-radius: 14px; box-shadow: 0 6px 18px hsl(calc(224 + var(--hue)) 100% 56% / .30); transition: transform .12s, filter .15s; }
 .grad-btn:hover { filter: brightness(1.08); }
 .grad-btn:active { transform: scale(.97); }
+.accent-bright .grad-btn { color: #0a1b3d; }

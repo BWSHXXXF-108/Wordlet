@@ -9,9 +9,16 @@
     stage.classList.remove('open'); stage.classList.add('closing');
     setTimeout(() => { closing = false; window.api.panel.hidden(); }, 260);
   }
+  const apply = (theme, hue) => {
+    document.documentElement.dataset.theme = theme;
+    const v = Math.max(-180, Math.min(180, Math.round(Number(hue) || 0)));
+    document.documentElement.style.setProperty('--hue', v);
+    const h = ((216 + v) % 360 + 360) % 360;
+    document.documentElement.classList.toggle('accent-bright', h >= 35 && h <= 195);
+  };
   window.api.on('panel:prepare', d => {
     margin = d.margin || 24;
-    document.documentElement.dataset.theme = d.theme;
+    apply(d.theme, d.accentHue);
     stage.classList.remove('open', 'closing'); closing = false;
     rp.style.transformOrigin = (d.ox - margin) + 'px ' + (d.oy - margin) + 'px';
     void rp.offsetWidth;
@@ -19,7 +26,7 @@
   });
   window.api.on('panel:open', () => requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open'))));
   window.api.on('panel:request-close', close);
-  window.api.on('state', s => { document.documentElement.dataset.theme = s.theme; });
+  window.api.on('state', s => apply(s.theme, s.settings.accentHue));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') ctl.goBackOrClose(); });
-  window.api.state().then(s => { document.documentElement.dataset.theme = s.theme; });
+  window.api.state().then(s => apply(s.theme, s.settings.accentHue));
 })();

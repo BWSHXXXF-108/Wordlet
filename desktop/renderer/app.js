@@ -20,7 +20,58 @@
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3600);
   };
-  const applyTheme = () => { document.documentElement.dataset.theme = S.theme; };
+  // ───────── appearance: Light / Dark base + accent hue ─────────
+  // The hue is a shift in degrees from the default blue (0), like Hue/Saturation
+  // in After Effects. Only the accent colours move; the base theme stays locked.
+  const clampHue = v => Math.max(-180, Math.min(180, Math.round(Number(v) || 0)));
+  let hue = 0, hueDragging = false, hueTimer = null, hueTween = null, hueResetTimer = null;
+  const hueName = v => {
+    const h = ((216 + v) % 360 + 360) % 360;
+    return h < 15 || h >= 345 ? 'Red' : h < 45 ? 'Orange' : h < 70 ? 'Amber' : h < 95 ? 'Lime' :
+      h < 150 ? 'Green' : h < 175 ? 'Teal' : h < 200 ? 'Cyan' : h < 235 ? 'Blue' :
+      h < 260 ? 'Violet' : h < 290 ? 'Purple' : h < 320 ? 'Magenta' : 'Pink';
+  };
+  const hueLabel = v => v === 0 ? 'Default blue' : (v > 0 ? '+' : '\u2212') + Math.abs(v) + '\u00B0 \u00B7 ' + hueName(v);
+  function paintHue() {
+    const slider = $('#hue'); if (!slider) return;
+    if (!hueDragging) slider.value = hue;
+    slider.setAttribute('aria-valuetext', hueLabel(hue));
+    $('#hue-val').textContent = hueLabel(hue);
+    $('#hue-reset').disabled = hue === 0;
+  }
+  function applyHue(v) {
+    hue = clampHue(v);
+    document.documentElement.style.setProperty('--hue', hue);
+    const h = ((216 + hue) % 360 + 360) % 360;
+    document.documentElement.classList.toggle('accent-bright', h >= 35 && h <= 195);
+    paintHue();
+  }
+  const saveHue = () => { clearTimeout(hueTimer); hueTimer = null; if (S) S.settings.accentHue = hue; window.api.setSetting('accentHue', hue); };
+  // While dragging, update the other windows (bubble, search panel) live, but
+  // don't write the settings file on every pixel of the drag.
+  const saveHueSoon = () => { if (!hueTimer) hueTimer = setTimeout(saveHue, 120); };
+  function resetHue() {
+    if (hue === 0) return;
+    cancelAnimationFrame(hueTween);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { applyHue(0); saveHue(); return; }
+    const from = hue, t0 = performance.now();
+    const finish = () => { clearTimeout(hueResetTimer); hueResetTimer = null; hueTween = null; applyHue(0); saveHue(); };
+    const step = now => {
+      const k = Math.min(1, (now - t0) / 380);
+      applyHue(from * (1 - (1 - Math.pow(1 - k, 3))));
+      if (k < 1) { hueTween = requestAnimationFrame(step); saveHueSoon(); }
+      else finish();
+    };
+    hueTween = requestAnimationFrame(step);
+    // If the window is hidden mid-reset, animation frames pause; still land on blue.
+    clearTimeout(hueResetTimer);
+    hueResetTimer = setTimeout(() => { cancelAnimationFrame(hueTween); finish(); }, 600);
+  }
+  const applyTheme = () => {
+    document.documentElement.dataset.theme = S.theme;
+    // A state echo must not fight the slider mid-drag or mid-reset.
+    if (!hueDragging && !hueTween) applyHue(S.settings.accentHue);
+  };
 
   // ───────── navigation ─────────
   $$('#nav button').forEach(b => { b.innerHTML = I[b.dataset.tab] + '<span>' + LABEL[b.dataset.tab] + '</span>'; b.addEventListener('click', () => go(b.dataset.tab)); });
@@ -73,6 +124,10 @@
     return (
       '<div class="hhead"><div class="tt"><h2>Settings</h2><p>Make Wordlet feel like yours.</p></div></div>' +
       '<div class="sec">APPEARANCE</div><div class="card glass"><h4>Theme</h4><p>Dark is the default. Auto follows Windows.</p>' + seg('s-theme', ['Dark', 'Light', 'Auto'], ['dark', 'light', 'auto'].indexOf(st.theme)) + '</div>' +
+      '<div class="card glass"><div class="huehead"><div class="t"><h4>App Customization</h4><p>Shift the accent colour. The Light / Dark base stays exactly as it is.</p></div>' +
+      '<span class="hueval" id="hue-val">' + hueLabel(hue) + '</span></div>' +
+      '<div class="huewrap"><input type="range" id="hue" min="-180" max="180" step="1" value="' + hue + '" aria-label="Accent hue shift" title="Double-click to reset to blue"><i class="tick"></i></div>' +
+      '<div class="huerow"><span>\u2212180\u00B0</span><button class="huereset" id="hue-reset"' + (hue === 0 ? ' disabled' : '') + '>Reset to blue</button><span>+180\u00B0</span></div></div>' +
       '<div class="sec">FLOATING BUBBLE</div><div class="card glass"><div class="prevrow"><div class="t"><h4>Preview</h4><p>How the bubble looks while you read.</p></div>' +
       '<div class="stage"><div id="prev"><img src="assets/logo.png" alt=""></div></div></div>' +
       '<div class="lbl">Idle visibility</div>' + seg('s-idle', ['Faint', 'Subtle', 'Clear'], st.idle) +
@@ -150,6 +205,12 @@
       });
     };
     wire('s-theme', i => window.api.setSetting('theme', ['dark', 'light', 'auto'][i]));
+    const slider = $('#hue');
+    slider.addEventListener('input', () => { cancelAnimationFrame(hueTween); hueTween = null; clearTimeout(hueResetTimer); hueResetTimer = null; hueDragging = true; applyHue(slider.value); saveHueSoon(); });
+    slider.addEventListener('change', () => { hueDragging = false; applyHue(slider.value); saveHue(); });
+    slider.addEventListener('dblclick', resetHue);
+    $('#hue-reset').addEventListener('click', resetHue);
+    paintHue();
     wire('s-idle', i => { S.settings.idle = i; paintPreview(); window.api.setSetting('idle', i); });
     wire('s-size', i => { S.settings.size = i; paintPreview(); window.api.setSetting('size', i); });
     paintPreview();

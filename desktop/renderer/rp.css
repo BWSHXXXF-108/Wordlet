@@ -1,11 +1,11 @@
 /* Search window used by the floating bubble and inside the app */
 .rp {
   display: flex; flex-direction: column; width: 100%; height: 100%; padding: 14px; border-radius: 26px; overflow: hidden;
-  position: relative; border: 1px solid rgba(160,200,255,.30);
+  position: relative; border: 1px solid hsl(calc(215 + var(--hue)) 100% 81% / .30);
   background: linear-gradient(rgba(0,0,0,.15), rgba(0,0,0,.15)), url(assets/bg_wave.jpg) center / cover;
   box-shadow: 0 16px 44px rgba(0,8,40,.55), inset 0 1px 0 rgba(255,255,255,.25);
 }
-[data-theme="light"] .rp { background: linear-gradient(180deg, #f8fbff, #e4f0ff); border-color: rgba(122,167,232,.5); box-shadow: 0 16px 44px rgba(40,90,170,.28); }
+[data-theme="light"] .rp { background: linear-gradient(180deg, #f8fbff, #e4f0ff); border-color: var(--stroke); box-shadow: 0 16px 44px hsl(calc(214 + var(--hue)) 63% 41% / .28); }
 .rp-head { display: flex; align-items: center; gap: 10px; }
 .rp-head img { width: 30px; height: 30px; }
 .rp-head span { flex: 1; font-weight: 700; font-size: 16px; }
@@ -22,7 +22,7 @@
 .rp-go { width: 40px; height: 40px; display: grid; place-items: center; }
 .rp-go svg { width: 18px; height: 18px; }
 .rp-prog { height: 3px; margin-top: 10px; border-radius: 3px; background: var(--chip); overflow: hidden; }
-.rp-prog i { display: block; height: 100%; width: 0; opacity: 0; border-radius: 3px; background: linear-gradient(90deg, #52a8ff, #1f5bff); }
+.rp-prog i { display: block; height: 100%; width: 0; opacity: 0; border-radius: 3px; background: linear-gradient(90deg, var(--grad-a), var(--grad-b)); }
 .rp-box { position: relative; flex: 1; margin-top: 10px; border-radius: 18px; overflow: hidden; border: 1px solid var(--stroke); background: var(--field); }
 .rp-web { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; background: #fff; }
 .rp-box.has .rp-web { visibility: visible; }

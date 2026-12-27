@@ -35,13 +35,15 @@ function resolved() {
   return 'dark';
 }
 const overlay = dark => ({ color: dark ? '#050c22' : '#e2efff', symbolColor: dark ? '#f2f7ff' : '#0a1b3d', height: 38 });
+// Accent hue shift in degrees: 0 is the default blue, the slider runs -180..180.
+const accentHue = () => clamp(Math.round(Number(store.get('accentHue')) || 0), -180, 180);
 function broadcast(ch, data) {
   for (const w of [main, bubble, panel]) if (w && !w.isDestroyed()) w.webContents.send(ch, data);
 }
 function snapshot() {
   return {
     theme: resolved(), version: app.getVersion(),
-    settings: { theme: store.get('theme'), idle: store.get('idle'), size: store.get('size'), bubbleOn: store.get('bubbleOn'), openAtLogin: store.get('openAtLogin') }
+    settings: { theme: store.get('theme'), accentHue: accentHue(), idle: store.get('idle'), size: store.get('size'), bubbleOn: store.get('bubbleOn'), openAtLogin: store.get('openAtLogin') }
   };
 }
 function whenLoaded(win, fn) {
@@ -199,7 +201,7 @@ function openPanel() {
   const ox = b ? b.x + b.width / 2 - wx : s.w / 2;
   const oy = b ? b.y + b.height / 2 - wy : s.h / 2;
   panelOpen = true;
-  whenLoaded(panel, () => panel.webContents.send('panel:prepare', { ox, oy, theme: resolved(), margin: MARGIN }));
+  whenLoaded(panel, () => panel.webContents.send('panel:prepare', { ox, oy, theme: resolved(), accentHue: accentHue(), margin: MARGIN }));
   // if the page never answers, show the window anyway instead of getting stuck
   clearTimeout(prepTimer);
   prepTimer = setTimeout(() => { log('prepare timeout'); showPanelNow(); }, 1500);
@@ -248,7 +250,8 @@ app.on('web-contents-created', (_e, contents) => {
 // ───────────── IPC ─────────────
 ipcMain.handle('app:state', () => snapshot());
 ipcMain.handle('settings:set', (_e, k, v) => {
-  if (!['theme', 'idle', 'size', 'openAtLogin'].includes(k)) return snapshot();
+  if (!['theme', 'accentHue', 'idle', 'size', 'openAtLogin'].includes(k)) return snapshot();
+  if (k === 'accentHue') v = clamp(Math.round(Number(v) || 0), -180, 180);
   store.set(k, v);
   if (k === 'theme') {
     const dark = resolved() === 'dark';
