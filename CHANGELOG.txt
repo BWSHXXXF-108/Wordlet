@@ -3,3 +3,4 @@ Windows v3.1 - App Customization: accent hue slider in Settings, with reset to t
 Windows v3.1.1 - Hue shift now applies globally: background, artwork, logos, base surfaces and text tints.
 Android v2.8 - App Customization hue slider with the same global shift: background, artwork, logos, base surfaces and text tints.
 Android v2.9 - Message Refiner: Define/Refine tabs in the floating window, Google AI Mode primed with your template prompt, New chat reset, Paste draft and Copy latest, editable prompt in Settings.
+Android v2.9.1 - Fix blank Define/Refine tabs (segmented control ballooned to fill the panel); bubble always opens on Define; Refine entry card on Home; GitHub artifact renamed to Wordlet-APK.

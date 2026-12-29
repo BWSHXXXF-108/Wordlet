@@ -304,6 +304,7 @@ class FloatingService : Service() {
                 return
             }
         }
+        p.openDefine()
         if (word != null) p.search(word) else p.focusInput()
     }
 

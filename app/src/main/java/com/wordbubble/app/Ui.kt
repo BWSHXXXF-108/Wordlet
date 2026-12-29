@@ -833,7 +833,7 @@ class Segmented(
         background = ctx.solidBg(pal.chip, 16f, pal.cardStroke, 1)
         setPadding(dp(4), dp(4), dp(4), dp(4))
         thumb.background = ctx.accentBg(pal, 13f)
-        addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(thumb, FrameLayout.LayoutParams(0, dp(39), Gravity.CENTER_VERTICAL))
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL
         for (i in labels.indices) {
@@ -925,7 +925,7 @@ class PillNav(
         tb.cornerRadius = dpf(28f)
         tb.setStroke(dp(1), pal.navThumbStroke)
         thumb.background = tb
-        addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(thumb, FrameLayout.LayoutParams(0, dp(39), Gravity.CENTER_VERTICAL))
 
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL

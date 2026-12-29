@@ -11,8 +11,8 @@ android {
         applicationId = "com.wordbubble.app"
         minSdk = 26
         targetSdk = 33
-        versionCode = 19
-        versionName = "2.9"
+        versionCode = 20
+        versionName = "2.9.1"
     }
 
     signingConfigs {

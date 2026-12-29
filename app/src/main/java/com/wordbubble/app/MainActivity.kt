@@ -291,6 +291,7 @@ class MainActivity : Activity() {
         sbLp.leftMargin = -dp(8)
         sbLp.rightMargin = -dp(8)
         content.addView(searchBar, sbLp)
+        content.addView(buildRefineEntry(), lp(MATCH, WRAP, 10))
         val title = tv("Any word, answered\nright where you are.", 27f, pal.text, 2)
         title.setLineSpacing(0f, 1.06f)
         content.addView(title, lp(MATCH, WRAP, 18))
@@ -649,7 +650,7 @@ class MainActivity : Activity() {
         author.gravity = Gravity.CENTER
         author.letterSpacing = 0.22f
         content.addView(author, lp(MATCH, WRAP, 4))
-        val ver = tv("Wordlet 2.9", 11f, pal.textFaint, 0)
+        val ver = tv("Wordlet 2.9.1", 11f, pal.textFaint, 0)
         ver.gravity = Gravity.CENTER
         content.addView(ver, lp(MATCH, WRAP, 4))
     }
@@ -997,12 +998,53 @@ class MainActivity : Activity() {
         return bar
     }
 
+    private fun buildRefineEntry(): LinearLayout {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.background = glassImg(pal, 18f, 235)
+        row.setPadding(dp(16), dp(13), dp(14), dp(13))
+        val badge = FrameLayout(this)
+        badge.background = accentBg(pal, 13f)
+        val pen = tv("\u270E", 17f, pal.onAccent, 2)
+        pen.gravity = Gravity.CENTER
+        badge.addView(pen, FrameLayout.LayoutParams(MATCH, MATCH))
+        row.addView(badge, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(dp(13), 0, 0, 0)
+        texts.addView(tv("Refine a message", 16f, pal.text, 1))
+        texts.addView(
+            tv("Fix or translate a draft with AI Mode \u2014 no bubble needed.", 12.5f, pal.textSoft, 0),
+            lp(WRAP, WRAP, 1)
+        )
+        row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val chev = tv("\u203A", 24f, pal.textFaint, 0)
+        row.addView(chev)
+        row.setOnClickListener { showRefine() }
+        pressFx(row, 0.98f)
+        return row
+    }
+
+    private fun showRefine() {
+        val existing = sheetPanel
+        if (sheet != null && existing != null && !sheetClosing) {
+            existing.openRefine()
+            return
+        }
+        showSheet { it.openRefine() }
+    }
+
     private fun showResult(word: String) {
         val existing = sheetPanel
         if (sheet != null && existing != null && !sheetClosing) {
             existing.search(word)
             return
         }
+        showSheet { it.search(word) }
+    }
+
+    private fun showSheet(configure: (ResultPanel) -> Unit) {
         if (sheetClosing) return
         val overlay = FrameLayout(this)
         val scrim = View(this)
@@ -1033,7 +1075,7 @@ class MainActivity : Activity() {
             .setDuration(300).setInterpolator(DecelerateInterpolator(1.8f))
             .withEndAction { panel.setLayerType(View.LAYER_TYPE_NONE, null) }
             .start()
-        panel.search(word)
+        configure(panel)
     }
 
     private fun closeResult() {

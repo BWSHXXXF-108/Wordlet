@@ -503,6 +503,10 @@ class ResultPanel(
         return page
     }
 
+    fun openDefine() = showTab(0)
+
+    fun openRefine() = showTab(1)
+
     private fun showTab(i: Int) {
         if (i == currentTab && ::definePage.isInitialized) {
             if (i == 1) primeRefine(false)
