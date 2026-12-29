@@ -127,8 +127,10 @@ class MainActivity : Activity() {
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
         scroll.clipToPadding = false
+        scroll.clipChildren = false
         content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
+        content.clipChildren = false
         scroll.addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
         scrollParams = FrameLayout.LayoutParams(MATCH, MATCH)
         frame.addView(scroll, scrollParams)
@@ -287,9 +289,10 @@ class MainActivity : Activity() {
         content.addView(top, lp(MATCH, WRAP))
 
         val searchBar = buildSearchBar()
-        val sbLp = lp(MATCH, WRAP, 12)
-        sbLp.leftMargin = -dp(8)
-        sbLp.rightMargin = -dp(8)
+        val sbLp = lp(MATCH, WRAP, 6)
+        sbLp.leftMargin = -dp(14)
+        sbLp.rightMargin = -dp(14)
+        sbLp.bottomMargin = -dp(6)
         content.addView(searchBar, sbLp)
         content.addView(buildRefineEntry(), lp(MATCH, WRAP, 10))
         val title = tv("Any word, answered\nright where you are.", 27f, pal.text, 2)
@@ -650,7 +653,7 @@ class MainActivity : Activity() {
         author.gravity = Gravity.CENTER
         author.letterSpacing = 0.22f
         content.addView(author, lp(MATCH, WRAP, 4))
-        val ver = tv("Wordlet 2.9.3", 11f, pal.textFaint, 0)
+        val ver = tv("Wordlet 2.9", 11f, pal.textFaint, 0)
         ver.gravity = Gravity.CENTER
         content.addView(ver, lp(MATCH, WRAP, 4))
     }
@@ -944,7 +947,7 @@ class MainActivity : Activity() {
     // ───────── in-app search ─────────
 
     private fun buildSearchBar(): View {
-        val g = dp(8)
+        val g = dp(14)
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL

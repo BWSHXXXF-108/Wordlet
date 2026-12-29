@@ -1067,12 +1067,14 @@ class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float, 
 
     override fun draw(c: Canvas) {
         if (rect.width() <= 0f) return
-        val step = marginPx / 6.5f
-        for (k in 6 downTo 1) {
+        // Glow must fully fade out inside the drawable bounds: outermost
+        // stroke edge stays within marginPx, alpha falls off cubically.
+        val step = marginPx / 9f
+        for (k in 8 downTo 1) {
             rr.set(rect.left - k * step, rect.top - k * step, rect.right + k * step, rect.bottom + k * step)
             glow.strokeWidth = step * 1.7f
-            val f = 1f - k / 7f
-            glow.alpha = (255f * 0.30f * f * f).toInt().coerceIn(0, 255)
+            val f = 1f - k / 9f
+            glow.alpha = (255f * 0.30f * f * f * f).toInt().coerceIn(0, 255)
             c.drawRoundRect(rr, radiusPx + k * step, radiusPx + k * step, glow)
         }
         c.drawRoundRect(rect, radiusPx, radiusPx, fill)
