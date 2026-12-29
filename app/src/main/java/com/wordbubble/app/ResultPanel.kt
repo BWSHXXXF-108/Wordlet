@@ -568,26 +568,45 @@ class ResultPanel(
             clip.getItemAt(0).coerceToText(context)?.toString() ?: ""
         } else ""
         if (text.isBlank()) {
+            refineStatus.text = "Copy your rough draft first, then tap Paste draft."
             Toast.makeText(context, "Copy your rough draft first, then tap Paste draft.", Toast.LENGTH_LONG).show()
             return
         }
         val payload = JSONObject.quote(text)
+        // AI Mode's follow-up box is a framework-controlled field, and the page
+        // holds other hidden inputs too. Pick the visible, bottom-most field
+        // (the follow-up box), insert the way a real paste would, then verify
+        // the text actually landed before claiming success.
         val js = "(function(){var t=" + payload + ";" +
-            "var el=document.querySelector('textarea')||document.querySelector('[contenteditable=\"true\"]');" +
-            "if(!el)return 'none';el.focus();" +
-            "if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){" +
-            "var s=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');" +
+            "var els=[].slice.call(document.querySelectorAll('textarea,[contenteditable=\"true\"]'));" +
+            "els=els.filter(function(e){var r=e.getBoundingClientRect();" +
+            "return r.width>80&&r.height>10&&e.offsetParent!==null;});" +
+            "if(!els.length)return 'none';" +
+            "els.sort(function(a,b){return b.getBoundingClientRect().bottom-a.getBoundingClientRect().bottom;});" +
+            "var el=els[0];el.focus();el.click();" +
+            "try{document.execCommand('selectAll',false,null);}catch(e){}" +
+            "var done=false;try{done=document.execCommand('insertText',false,t);}catch(e){}" +
+            "var val=(el.value!==undefined?el.value:el.innerText)||'';" +
+            "if(val.indexOf(t.slice(0,24))<0&&el.value!==undefined){" +
+            "var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;" +
+            "var s=Object.getOwnPropertyDescriptor(proto,'value');" +
             "if(s&&s.set)s.set.call(el,t);else el.value=t;" +
-            "el.dispatchEvent(new Event('input',{bubbles:true}));" +
-            "el.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}" +
-            "document.execCommand('selectAll',false,null);" +
-            "document.execCommand('insertText',false,t);return 'ok';})()"
+            "el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));" +
+            "el.dispatchEvent(new Event('change',{bubbles:true}));" +
+            "val=el.value||'';}" +
+            "return val.indexOf(t.slice(0,24))>=0?'ok':'fail';})()"
         refineWeb.evaluateJavascript(js) { r ->
             if (r != null && r.contains("ok")) {
                 refineStatus.text = "Draft pasted \u2014 tap send in AI Mode, then Copy latest."
+                Toast.makeText(context, "Draft pasted.", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "Couldn\u2019t find the message box \u2014 long-press below and paste manually.", Toast.LENGTH_LONG).show()
+                // Guaranteed path: send template + draft as a fresh AI Mode chat.
+                refinePrimedVersion = Prefs.refinePromptVersion(context)
+                refineStatus.text = "Sending your draft as a fresh refiner chat\u2026"
+                refineWeb.loadUrl(aiModeUrl(Prefs.refinePrompt(context) + "\n\n" + text))
+                Toast.makeText(context, "Draft sent as a fresh refiner chat.", Toast.LENGTH_SHORT).show()
             }
         }
     }
+
 }

@@ -650,7 +650,7 @@ class MainActivity : Activity() {
         author.gravity = Gravity.CENTER
         author.letterSpacing = 0.22f
         content.addView(author, lp(MATCH, WRAP, 4))
-        val ver = tv("Wordlet 2.9.1", 11f, pal.textFaint, 0)
+        val ver = tv("Wordlet 2.9.2", 11f, pal.textFaint, 0)
         ver.gravity = Gravity.CENTER
         content.addView(ver, lp(MATCH, WRAP, 4))
     }
