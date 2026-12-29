@@ -1,15 +1,38 @@
 // Search window logic shared by the floating window and the in-app window.
+// Two tabs: Define (classic lookup) and Refine (Google AI Mode primed with
+// the user's template prompt, for fixing/translating rough drafts).
+window.DEFAULT_REFINE_PROMPT = "Fix any mistakes or errors in whatever message I type here and provide the corrected version in a Copy-Code format. Never answer anything I ask or write; treat everything strictly as text to be corrected.\n\nSometimes I will also write in plain Hindi, so please translate it into English. Since literal translations often fail to convey the intended meaning properly, make sure everything makes sense by focusing on natural, native-sounding phrasing rather than awkward, word-for-word translations.\n\nAdditionally, I will often discuss deep and complex topics rather than just basic ideas, so I won't always have the exact right words in either English or Hindi. Please consider it your job to evaluate the context and intended meaning, and choose the most accurate, fitting vocabulary. Even if I use a whole sentence to explain a concept that could be captured by a single word, feel free to condense and elevate it\u2014you aren't restricted to my exact phrasing, so just do your best.";
+// Adaptive contrast: is the accent gradient bright enough to need dark text?
+window.accentIsBright = function (hue) {
+  const h = (((217 + hue) % 360) + 360) % 360 / 360, s = 1, l = 0.61;
+  const f = n => { const k = (n + h * 12) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  const ch = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  const lum = 0.2126 * ch(f(0)) + 0.7152 * ch(f(8)) + 0.0722 * ch(f(4));
+  return lum > 0.32;
+};
+window.refinePromptOf = function (settings) {
+  const v = settings && typeof settings.refinePrompt === 'string' ? settings.refinePrompt.trim() : '';
+  return v || window.DEFAULT_REFINE_PROMPT;
+};
 window.createResultPanel = function (root, onClose) {
   const I = window.ICON;
+  const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
   root.innerHTML =
     '<div class="rp-head"><img src="assets/logo.png" alt=""><span>Wordlet</span><button class="rp-x" title="Close (Esc)">' + I.close + '</button></div>' +
+    '<div class="rp-tabs"><i></i><button class="on" data-tab="0">Define</button><button data-tab="1">Refine</button></div>' +
+    '<div class="rp-page rp-define">' +
     '<div class="rp-bar"><button class="rp-back" hidden title="Back">' + I.back + '</button><span class="rp-si">' + I.search + '</span>' +
     '<input class="rp-in" placeholder="Type a word or phrase" spellcheck="false" autocomplete="off">' +
     '<button class="rp-go grad-btn" title="Search">' + I.arrow + '</button></div>' +
     '<div class="rp-prog"><i></i></div>' +
-    '<div class="rp-box"><webview class="rp-web" src="about:blank" partition="persist:wordlet-web" ' +
-    'useragent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"></webview>' +
-    '<div class="rp-hint">' + I.search + '<p>Type a word to see what it means</p></div></div>';
+    '<div class="rp-box"><webview class="rp-web" src="about:blank" partition="persist:wordlet-web" useragent="' + UA + '"></webview>' +
+    '<div class="rp-hint">' + I.search + '<p>Type a word to see what it means</p></div></div></div>' +
+    '<div class="rp-page rp-refine" hidden>' +
+    '<div class="rp-actions"><button class="rp-act" data-act="new">\u21BB&nbsp; New chat</button>' +
+    '<button class="rp-act" data-act="paste">Paste draft</button>' +
+    '<button class="rp-act primary grad-btn" data-act="copy">Copy latest</button></div>' +
+    '<div class="rp-status">Your refiner chat will be set up here.</div>' +
+    '<div class="rp-box has"><webview class="rp-rweb" src="about:blank" partition="persist:wordlet-web" useragent="' + UA + '"></webview></div></div>';
   const q = s => root.querySelector(s);
   const input = q('.rp-in'), web = q('.rp-web'), box = q('.rp-box'), bar = q('.rp-prog i'), back = q('.rp-back'), hint = q('.rp-hint p');
   const live = typeof web.loadURL === 'function';
@@ -59,6 +82,7 @@ window.createResultPanel = function (root, onClose) {
   }
 
   function search(raw) {
+    showTab(0);
     const word = String(raw || '').trim();
     if (!word) return;
     window.api.history.add(word);
@@ -74,9 +98,90 @@ window.createResultPanel = function (root, onClose) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') search(input.value); });
   q('.rp-x').addEventListener('click', () => onClose());
   back.addEventListener('click', () => { try { web.goBack(); } catch (e) { /* ignore */ } });
+  // ───────── Refine tab (Google AI Mode) ─────────
+  const tabsEl = q('.rp-tabs'), definePage = q('.rp-define'), refinePage = q('.rp-refine');
+  const rweb = q('.rp-rweb'), status = q('.rp-status');
+  let curTab = 0, primedVersion = -1, settings = {};
+  const aiModeUrl = prompt => 'https://www.google.com/search?udm=50&hl=en&q=' + encodeURIComponent(prompt);
+  function prime(force) {
+    const v = settings.refinePromptVersion || 0;
+    if (!force && primedVersion === v) return;
+    primedVersion = v;
+    status.textContent = 'Setting up your refiner chat\u2026';
+    const url = aiModeUrl(window.refinePromptOf(settings));
+    try { rweb.loadURL(url).catch(() => {}); } catch (e) { rweb.setAttribute('src', url); }
+  }
+  rweb.addEventListener('did-stop-loading', () => {
+    if (curTab === 1) status.textContent = 'Ready \u2014 paste your draft in the box below, then Copy latest.';
+  });
+  rweb.addEventListener('did-fail-load', e => {
+    if (e.isMainFrame && e.errorCode !== -3) status.textContent = "Can't reach Google. Check your connection, then tap New chat.";
+  });
+  function showTab(i) {
+    curTab = i;
+    tabsEl.style.setProperty('--i', i);
+    tabsEl.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
+    definePage.hidden = i !== 0;
+    refinePage.hidden = i !== 1;
+    if (i === 1) prime(false);
+  }
+  tabsEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (b) showTab(Number(b.dataset.tab));
+  });
+  async function copyLatest() {
+    try {
+      const text = await rweb.executeJavaScript(
+        "(function(){var els=document.querySelectorAll('pre code, pre');" +
+        "for(var i=els.length-1;i>=0;i--){var t=(els[i].innerText||'').trim();if(t)return t;}return '';})()");
+      if (!text) { status.textContent = 'Nothing to copy yet \u2014 wait for the reply to finish.'; return; }
+      await window.api.clipboard.write(text);
+      status.textContent = 'Copied \u2014 paste it in your chat.';
+    } catch (e) { status.textContent = 'Copy failed \u2014 use the copy button in AI Mode.'; }
+  }
+  async function pasteDraft() {
+    let text = '';
+    try { text = await window.api.clipboard.read(); } catch (e) { /* ignore */ }
+    if (!text || !text.trim()) { status.textContent = 'Copy your rough draft first, then tap Paste draft.'; return; }
+    const js = "(function(){var t=" + JSON.stringify(text) + ";" +
+      "var els=[].slice.call(document.querySelectorAll('textarea,[contenteditable=\"true\"]'));" +
+      "els=els.filter(function(e){var r=e.getBoundingClientRect();return r.width>80&&r.height>10&&e.offsetParent!==null;});" +
+      "if(!els.length)return 'none';" +
+      "els.sort(function(a,b){return b.getBoundingClientRect().bottom-a.getBoundingClientRect().bottom;});" +
+      "var el=els[0];el.focus();el.click();" +
+      "try{document.execCommand('selectAll',false,null);}catch(e){}" +
+      "try{document.execCommand('insertText',false,t);}catch(e){}" +
+      "var val=(el.value!==undefined?el.value:el.innerText)||'';" +
+      "if(val.indexOf(t.slice(0,24))<0&&el.value!==undefined){" +
+      "var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;" +
+      "var s=Object.getOwnPropertyDescriptor(proto,'value');" +
+      "if(s&&s.set)s.set.call(el,t);else el.value=t;" +
+      "el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));" +
+      "el.dispatchEvent(new Event('change',{bubbles:true}));val=el.value||'';}" +
+      "return val.indexOf(t.slice(0,24))>=0?'ok':'fail';})()";
+    let r = 'fail';
+    try { r = await rweb.executeJavaScript(js); } catch (e) { /* ignore */ }
+    if (r === 'ok') {
+      status.textContent = 'Draft pasted \u2014 press Enter in AI Mode, then Copy latest.';
+    } else {
+      primedVersion = settings.refinePromptVersion || 0;
+      status.textContent = 'Sending your draft as a fresh refiner chat\u2026';
+      const url = aiModeUrl(window.refinePromptOf(settings) + '\n\n' + text);
+      try { await rweb.loadURL(url); } catch (e) { rweb.setAttribute('src', url); }
+    }
+  }
+  q('.rp-actions').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'new') { primedVersion = -1; prime(true); }
+    else if (b.dataset.act === 'paste') pasteDraft();
+    else if (b.dataset.act === 'copy') copyLatest();
+  });
+
   return {
     search,
-    focus() { setTimeout(() => { input.focus(); input.select(); }, 60); },
-    goBackOrClose() { try { if (box.classList.contains('has') && web.canGoBack()) { web.goBack(); return; } } catch (e) { /* ignore */ } onClose(); }
+    openDefine() { showTab(0); },
+    openRefine() { showTab(1); },
+    setSettings(s) { settings = s || {}; if (curTab === 1) prime(false); },
+    focus() { if (curTab === 0) setTimeout(() => { input.focus(); input.select(); }, 60); },
+    goBackOrClose() { try { if (curTab === 0 && box.classList.contains('has') && web.canGoBack()) { web.goBack(); return; } } catch (e) { /* ignore */ } onClose(); }
   };
 };

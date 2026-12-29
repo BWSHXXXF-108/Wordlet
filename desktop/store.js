@@ -13,7 +13,7 @@ class Store {
     this.fSet = path.join(dir, 'settings.json');
     this.fHis = path.join(dir, 'history.json');
     this.settings = Object.assign(
-      { theme: 'dark', accentHue: 0, idle: 1, size: 1, bubbleOn: false, openAtLogin: false, bx: -1, by: -1 },
+      { theme: 'dark', accentHue: 0, idle: 1, size: 1, bubbleOn: false, openAtLogin: false, bx: -1, by: -1, refinePrompt: '', refinePromptVersion: 0 },
       this._read(this.fSet, {})
     );
     const h = this._read(this.fHis, {});

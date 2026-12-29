@@ -39,3 +39,17 @@
 .rp-hint svg { width: 30px; height: 30px; color: var(--bright); }
 .rp-box.has .rp-hint { display: none; }
 .rp-box.err .rp-hint { display: flex; }
+.rp-tabs { position: relative; display: flex; padding: 4px; margin-top: 12px; border-radius: 16px; background: var(--chip); border: 1px solid var(--stroke); }
+.rp-tabs i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 2); border-radius: 12px; background: var(--grad); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+.rp-tabs button { position: relative; z-index: 1; flex: 1; padding: 11px 0; font-size: 13px; font-weight: 500; color: var(--soft); transition: color .2s; }
+.rp-tabs button.on { color: #fff; }
+.accent-bright .rp-tabs button.on { color: hsl(calc(220 + var(--hue)) 72% 14%); }
+.rp-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.rp-page[hidden] { display: none; }
+.rp-actions { display: flex; gap: 8px; margin-top: 12px; }
+.rp-act { flex: 1; padding: 9px 4px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--soft); background: var(--chip); border: 1px solid var(--stroke); transition: transform .12s, filter .15s; }
+.rp-act:hover { filter: brightness(1.15); }
+.rp-act:active { transform: scale(.97); }
+.rp-act.primary { border: 0; }
+.rp-status { font-size: 12px; color: var(--faint); padding: 8px 4px 0; }
+.rp-rweb { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; }

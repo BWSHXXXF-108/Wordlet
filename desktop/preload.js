@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   state: () => inv('app:state'),
   setSetting: (k, v) => inv('settings:set', k, v),
   toggleBubble: () => inv('bubble:toggle'),
+  clipboard: { read: () => inv('clipboard:read'), write: t => inv('clipboard:write', t) },
   history: {
     list: () => inv('history:list'),
     add: w => inv('history:add', w),

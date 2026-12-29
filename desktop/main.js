@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, nativeTheme, dialog, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { Store } = require('./store');
@@ -79,7 +79,7 @@ function broadcast(ch, data) {
 function snapshot() {
   return {
     theme: resolved(), version: app.getVersion(),
-    settings: { theme: store.get('theme'), accentHue: accentHue(), idle: store.get('idle'), size: store.get('size'), bubbleOn: store.get('bubbleOn'), openAtLogin: store.get('openAtLogin') }
+    settings: { theme: store.get('theme'), accentHue: accentHue(), idle: store.get('idle'), size: store.get('size'), bubbleOn: store.get('bubbleOn'), openAtLogin: store.get('openAtLogin'), refinePrompt: store.get('refinePrompt') || '', refinePromptVersion: store.get('refinePromptVersion') || 0 }
   };
 }
 function whenLoaded(win, fn) {
@@ -195,7 +195,7 @@ ipcMain.on('bubble:up', (_e, moved) => {
 // ───────────── search window ─────────────
 function panelSize() {
   const wa = screen.getPrimaryDisplay().workArea;
-  return { w: 460 + MARGIN * 2, h: Math.min(660, wa.height - 40) + MARGIN * 2 };
+  return { w: 460 + MARGIN * 2, h: Math.min(720, wa.height - 40) + MARGIN * 2 };
 }
 function ensurePanel() {
   if (panel && !panel.isDestroyed()) return;
@@ -286,7 +286,8 @@ app.on('web-contents-created', (_e, contents) => {
 // ───────────── IPC ─────────────
 ipcMain.handle('app:state', () => snapshot());
 ipcMain.handle('settings:set', (_e, k, v) => {
-  if (!['theme', 'accentHue', 'idle', 'size', 'openAtLogin'].includes(k)) return snapshot();
+  if (!['theme', 'accentHue', 'idle', 'size', 'openAtLogin', 'refinePrompt'].includes(k)) return snapshot();
+  if (k === 'refinePrompt') { v = String(v || '').slice(0, 8000); store.set('refinePromptVersion', (store.get('refinePromptVersion') || 0) + 1); }
   if (k === 'accentHue') v = clamp(Math.round(Number(v) || 0), -180, 180);
   store.set(k, v);
   if (k === 'theme' || k === 'accentHue') {
@@ -308,6 +309,8 @@ ipcMain.handle('settings:set', (_e, k, v) => {
   broadcast('state', snapshot());
   return snapshot();
 });
+ipcMain.handle('clipboard:read', () => clipboard.readText());
+ipcMain.handle('clipboard:write', (_e, t) => { clipboard.writeText(String(t || '')); return true; });
 ipcMain.handle('bubble:toggle', () => { setBubble(!store.get('bubbleOn')); return store.get('bubbleOn'); });
 
 ipcMain.handle('history:list', () => store.list());

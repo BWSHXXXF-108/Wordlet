@@ -4,14 +4,14 @@
    accents, base surfaces, text tints and status colours. Artwork and
    background images shift with a matching hue-rotate filter. */
 [data-theme="dark"] {
-  --text:hsl(calc(217 + var(--hue)) 100% 97%); --soft:hsl(calc(218 + var(--hue)) 43% 76%); --faint:hsl(calc(218 + var(--hue)) 27% 56%);
+  --text:hsl(calc(217 + var(--hue)) 100% 97%); --soft:hsl(calc(218 + var(--hue)) 55% 84%); --faint:hsl(calc(218 + var(--hue)) 38% 68%);
   --accent:hsl(calc(216 + var(--hue)) 100% 62%); --bright:hsl(calc(207 + var(--hue)) 100% 74%);
   --chip:rgba(255,255,255,.08); --stroke:rgba(255,255,255,.15);
   --card-a:hsl(calc(223 + var(--hue)) 64% 15% / .58); --card-b:hsl(calc(226 + var(--hue)) 69% 9% / .70); --glow:hsl(calc(218 + var(--hue)) 100% 59% / .36);
   --good:hsl(calc(154 + var(--hue)) 69% 55%); --danger:hsl(calc(352 + var(--hue)) 100% 74%); --field:hsl(calc(226 + var(--hue)) 73% 6% / .72); --navActive:hsl(calc(217 + var(--hue)) 100% 97%);
 }
 [data-theme="light"] {
-  --text:hsl(calc(220 + var(--hue)) 72% 14%); --soft:hsl(calc(217 + var(--hue)) 32% 42%); --faint:hsl(calc(216 + var(--hue)) 30% 60%);
+  --text:hsl(calc(220 + var(--hue)) 72% 14%); --soft:hsl(calc(217 + var(--hue)) 36% 34%); --faint:hsl(calc(216 + var(--hue)) 32% 48%);
   --accent:hsl(calc(219 + var(--hue)) 100% 56%); --bright:hsl(calc(213 + var(--hue)) 100% 59%);
   --chip:hsl(calc(218 + var(--hue)) 63% 51% / .10); --stroke:hsl(calc(215 + var(--hue)) 71% 69% / .50);
   --card-a:rgba(255,255,255,.82); --card-b:rgba(255,255,255,.55); --glow:hsl(calc(212 + var(--hue)) 100% 72% / .42);

@@ -43,8 +43,7 @@
   function applyHue(v) {
     hue = clampHue(v);
     document.documentElement.style.setProperty('--hue', hue);
-    const h = ((216 + hue) % 360 + 360) % 360;
-    document.documentElement.classList.toggle('accent-bright', h >= 35 && h <= 195);
+    document.documentElement.classList.toggle('accent-bright', window.accentIsBright(hue));
     paintHue();
   }
   const saveHue = () => { clearTimeout(hueTimer); hueTimer = null; if (S) S.settings.accentHue = hue; window.api.setSetting('accentHue', hue); };
@@ -96,6 +95,7 @@
     return (
       '<div class="toprow"><img src="assets/logo.png" alt=""><div class="name">Wordlet</div><div class="chip" id="chip"><i></i><span>Idle</span></div></div>' +
       '<div class="searchbar"><input id="q" placeholder="Search a word or phrase" spellcheck="false" autocomplete="off"><button id="go" title="Search">' + I.search + '</button></div>' +
+      '<button class="refine-entry glass" id="refine-entry"><span class="badge grad-btn">\u270E</span><span class="t"><b>Refine a message</b><span>Fix or translate a draft with AI Mode \u2014 no bubble needed.</span></span><span class="chev">\u203A</span></button>' +
       '<h1 class="title">Any word, answered<br>right where you are.</h1>' +
       '<p class="sub">Switch it on, then tap the bubble over any video, manga or page.</p>' +
       '<div class="pb" id="pb" role="button" aria-label="Turn the floating bubble on or off"><img class="off" src="assets/pb_off.png" alt=""><img class="on" src="assets/pb_on.png" alt=""><div class="comet"></div><div class="burst"></div></div>' +
@@ -129,6 +129,9 @@
       '<span class="hueval" id="hue-val">' + hueLabel(hue) + '</span></div>' +
       '<div class="huewrap"><input type="range" id="hue" min="-180" max="180" step="1" value="' + hue + '" aria-label="Accent hue shift" title="Double-click to reset to blue"><i class="tick"></i></div>' +
       '<div class="huerow"><span>\u2212180\u00B0</span><button class="huereset" id="hue-reset"' + (hue === 0 ? ' disabled' : '') + '>Reset to blue</button><span>+180\u00B0</span></div></div>' +
+      '<div class="sec">MESSAGE REFINER</div><div class="card glass"><h4>Refine prompt</h4><p>Sent to Google AI Mode to set up each Refine chat. Click Edit to change it.</p>' +
+      '<textarea class="refine-editor locked" id="refine-editor" rows="7" spellcheck="false" readonly>' + esc(window.refinePromptOf(st)) + '</textarea>' +
+      '<div class="btnrow"><button class="pbtn grad-btn" id="refine-edit">Edit prompt</button><button class="pbtn" id="refine-restore">Restore default</button></div></div>' +
       '<div class="sec">FLOATING BUBBLE</div><div class="card glass"><div class="prevrow"><div class="t"><h4>Preview</h4><p>How the bubble looks while you read.</p></div>' +
       '<div class="stage"><div id="prev"><img src="assets/logo.png" alt=""></div></div></div>' +
       '<div class="lbl">Idle visibility</div>' + seg('s-idle', ['Faint', 'Subtle', 'Clear'], st.idle) +
@@ -174,6 +177,7 @@
       $('#go').addEventListener('click', submit);
       $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
       const sa = $('#seeall'); if (sa) sa.addEventListener('click', () => go('history'));
+      $('#refine-entry').addEventListener('click', showRefine);
     }
     if (tab === 'history') {
       const f = $('#flt'); if (f) f.addEventListener('input', () => { filter = f.value; fillList(); });
@@ -215,6 +219,38 @@
     wire('s-idle', i => { S.settings.idle = i; paintPreview(); window.api.setSetting('idle', i); });
     wire('s-size', i => { S.settings.size = i; paintPreview(); window.api.setSetting('size', i); });
     paintPreview();
+    const editor = $('#refine-editor'), editBtn = $('#refine-edit');
+    let editing = false;
+    const lockEditor = () => {
+      editing = false;
+      editor.readOnly = true;
+      editor.classList.add('locked');
+      editBtn.textContent = 'Edit prompt';
+    };
+    editBtn.addEventListener('click', async () => {
+      if (!editing) {
+        editing = true;
+        editor.readOnly = false;
+        editor.classList.remove('locked');
+        editBtn.textContent = 'Save prompt';
+        editor.focus();
+        editor.setSelectionRange(editor.value.length, editor.value.length);
+      } else {
+        const v = editor.value.trim() || window.DEFAULT_REFINE_PROMPT;
+        editor.value = v;
+        S.settings.refinePrompt = v;
+        await window.api.setSetting('refinePrompt', v);
+        lockEditor();
+        toast('Refine prompt saved. New chats will use it.');
+      }
+    });
+    $('#refine-restore').addEventListener('click', async () => {
+      editor.value = window.DEFAULT_REFINE_PROMPT;
+      S.settings.refinePrompt = window.DEFAULT_REFINE_PROMPT;
+      await window.api.setSetting('refinePrompt', window.DEFAULT_REFINE_PROMPT);
+      lockEditor();
+      toast('Default refine prompt restored.');
+    });
     $('#startup').addEventListener('change', e => window.api.setSetting('openAtLogin', e.target.checked));
     $('#exp').addEventListener('click', async () => {
       const r = await window.api.history.export();
@@ -233,14 +269,17 @@
 
   // ───────── in-app result window ─────────
   const sheet = $('#sheet');
-  function showResult(word) {
-    if (sheetOpen) { ctl.search(word); return; }
+  function showSheet(configure) {
+    if (sheetOpen) { configure(ctl); return; }
     sheetOpen = true; sheet.hidden = false;
     if (!ctl) ctl = window.createResultPanel($('#rp'), closeSheet);
+    ctl.setSettings(S.settings);
     void sheet.offsetWidth;
     requestAnimationFrame(() => sheet.classList.add('open'));
-    ctl.search(word);
+    configure(ctl);
   }
+  function showResult(word) { showSheet(c => c.search(word)); }
+  function showRefine() { showSheet(c => c.openRefine()); }
   function closeSheet() {
     if (!sheetOpen || sheetClosing) return;
     sheetClosing = true; sheet.classList.remove('open');
@@ -262,7 +301,7 @@
   }
 
   // ───────── events from the app ─────────
-  window.api.on('state', s => { S = s; applyTheme(); if (tab === 'home') bindState(s.settings.bubbleOn, true); if (tab === 'settings') paintPreview(); });
+  window.api.on('state', s => { S = s; if (ctl) ctl.setSettings(s.settings); applyTheme(); if (tab === 'home') bindState(s.settings.bubbleOn, true); if (tab === 'settings') paintPreview(); });
   window.api.on('history:changed', () => { if (!sheetOpen && tab !== 'settings') render(false); });
 
   window.api.state().then(s => { S = s; applyTheme(); paintNav(); render(true); });
