@@ -50,6 +50,9 @@
 .rp-act { flex: 1; padding: 9px 4px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--soft); background: var(--chip); border: 1px solid var(--stroke); transition: transform .12s, filter .15s; }
 .rp-act:hover { filter: brightness(1.15); }
 .rp-act:active { transform: scale(.97); }
-.rp-act.primary { border: 0; }
+/* Primary action must outrank .rp-act's chip background (rp.css loads after
+   base.css, so .grad-btn alone loses) and keep a visible stroke. */
+.rp-act.primary { background: var(--grad); color: #fff; border: 1px solid hsl(calc(210 + var(--hue)) 100% 80% / .55); box-shadow: 0 6px 18px hsl(calc(224 + var(--hue)) 100% 56% / .30); }
+.accent-bright .rp-act.primary { color: hsl(calc(220 + var(--hue)) 72% 14%); }
 .rp-status { font-size: 12px; color: var(--faint); padding: 8px 4px 0; }
 .rp-rweb { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; }
