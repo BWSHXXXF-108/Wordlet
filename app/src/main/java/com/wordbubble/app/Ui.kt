@@ -165,6 +165,30 @@ Additionally, I will often discuss deep and complex topics rather than just basi
 
 // ───────────────────────── palette ─────────────────────────
 
+fun luminance(color: Int): Double {
+    fun ch(v: Int): Double {
+        val x = v / 255.0
+        return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * ch(Color.red(color)) + 0.7152 * ch(Color.green(color)) + 0.0722 * ch(Color.blue(color))
+}
+
+fun blend(a: Int, b: Int): Int = Color.rgb(
+    (Color.red(a) + Color.red(b)) / 2,
+    (Color.green(a) + Color.green(b)) / 2,
+    (Color.blue(a) + Color.blue(b)) / 2
+)
+
+// Raise a colour's HSV value to at least minV, keeping hue and saturation.
+fun ensureLightness(color: Int, minV: Float): Int {
+    if (minV <= 0f) return color
+    val hsv = FloatArray(3)
+    Color.colorToHSV(color, hsv)
+    if (hsv[2] >= minV) return color
+    hsv[2] = minV
+    return Color.HSVToColor(Color.alpha(color), hsv)
+}
+
 class Palette(val dark: Boolean, val hue: Int = 0) {
     private fun s(color: Int): Int = hueShift(color, hue)
     val bgTop = s(if (dark) 0xFF050C22.toInt() else 0xFFF3F9FF.toInt())
@@ -172,11 +196,11 @@ class Palette(val dark: Boolean, val hue: Int = 0) {
     val bgBottom = s(if (dark) 0xFF030713.toInt() else 0xFFCFE3FF.toInt())
 
     val text = s(if (dark) 0xFFF2F7FF.toInt() else 0xFF0A1B3D.toInt())
-    val textSoft = s(if (dark) 0xFFA9BCDD.toInt() else 0xFF48628C.toInt())
-    val textFaint = s(if (dark) 0xFF6F86AD.toInt() else 0xFF7A93B8.toInt())
+    val textSoft = s(if (dark) 0xFFC4D4EE.toInt() else 0xFF3D5680.toInt())
+    val textFaint = s(if (dark) 0xFF97AED2.toInt() else 0xFF5F7CA6.toInt())
 
     val accent = s(if (dark) 0xFF3D8BFF.toInt() else 0xFF1D6BFF.toInt())
-    val accentBright = s(if (dark) 0xFF7CC4FF.toInt() else 0xFF2F8CFF.toInt())
+    val accentBright = ensureLightness(s(if (dark) 0xFF7CC4FF.toInt() else 0xFF2F8CFF.toInt()), if (dark) 0.82f else 0f)
     val accentDeep = s(0xFF1448D6.toInt())
 
     val cardTop = s(if (dark) 0x1CFFFFFF else 0xCCFFFFFF.toInt())
@@ -187,17 +211,22 @@ class Palette(val dark: Boolean, val hue: Int = 0) {
     val navTop = s(if (dark) 0x30182A55 else 0xCCFFFFFF.toInt())
     val navBottom = s(if (dark) 0x500A1230 else 0x99EAF3FF.toInt())
     val navStroke = s(if (dark) 0x33FFFFFF else 0x667AA7E8)
-    val navThumbTop = s(if (dark) 0x40FFFFFF else 0xFFFFFFFF.toInt())
-    val navThumbBottom = s(if (dark) 0x1A5AA0FF else 0xCCDDEBFF.toInt())
-    val navThumbStroke = s(if (dark) 0x4D9CCBFF else 0x806FA4F0.toInt())
+    val navThumbTop = s(if (dark) 0x33FFFFFF else 0xFFFFFFFF.toInt())
+    val navThumbBottom = s(if (dark) 0x145AA0FF else 0xCCDDEBFF.toInt())
+    val navThumbStroke = s(if (dark) 0x669CCBFF else 0x806FA4F0.toInt())
     val navActive = s(if (dark) 0xFFFFFFFF.toInt() else 0xFF1448D6.toInt())
 
     val panelTop = s(if (dark) 0xFF0C1B3F.toInt() else 0xFFF8FBFF.toInt())
     val panelBottom = s(if (dark) 0xFF050C22.toInt() else 0xFFE4F0FF.toInt())
     val panelStroke = s(if (dark) 0x663D8BFF else 0x777AA7E8)
 
-    // Text/icons sitting on the accent gradient: dark navy on bright hues.
-    val onAccent = if (((216 + hue) % 360 + 360) % 360 in 35..195) hueShift(0xFF0A1B3D.toInt(), hue) else Color.WHITE
+    // Text/icons sitting on the accent gradient: chosen by the gradient's
+    // measured luminance, so they stay crisp on every hue (bright mint gets
+    // deep navy, deep red/blue gets white).
+    val onAccent: Int = run {
+        val mid = blend(accentBright, accentDeep)
+        if (luminance(mid) > 0.32) hueShift(0xFF07142E.toInt(), hue) else Color.WHITE
+    }
 
     val good = s(0xFF3DDC97.toInt())
     val danger = s(if (dark) 0xFFFF7A8C.toInt() else 0xFFE5384F.toInt())
@@ -925,7 +954,7 @@ class PillNav(
         tb.cornerRadius = dpf(28f)
         tb.setStroke(dp(1), pal.navThumbStroke)
         thumb.background = tb
-        addView(thumb, FrameLayout.LayoutParams(0, dp(39), Gravity.CENTER_VERTICAL))
+        addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL
