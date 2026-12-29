@@ -854,15 +854,19 @@ class Segmented(
     selected: Int,
     private val onSelect: (Int) -> Unit
 ) : FrameLayout(ctx) {
-    private val thumb = View(ctx)
     private val tvs = ArrayList<TextView>()
     private var index = selected
+    // The sliding highlight is drawn directly (not a child view) so it can
+    // never be lost to layout/clipping quirks: a gradient pill that glides
+    // between segments, matching the Windows tab indicator.
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var thumbPos = selected.toFloat()
+    private var thumbAnim: android.animation.ValueAnimator? = null
 
     init {
         background = ctx.solidBg(pal.chip, 16f, pal.cardStroke, 1)
         setPadding(dp(4), dp(4), dp(4), dp(4))
-        thumb.background = ctx.accentBg(pal, 13f)
-        addView(thumb, FrameLayout.LayoutParams(0, dp(39), Gravity.CENTER_VERTICAL))
+        setWillNotDraw(false)
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL
         for (i in labels.indices) {
@@ -889,43 +893,46 @@ class Segmented(
     fun setSelectedSilently(i: Int) {
         index = i
         paintLabels()
-        moveThumb(false)
+        thumbAnim?.cancel()
+        thumbPos = i.toFloat()
+        invalidate()
     }
 
     private fun pick(i: Int) {
         if (i == index) return
         index = i
         paintLabels()
-        moveThumb(true)
+        thumbAnim?.cancel()
+        thumbAnim = android.animation.ValueAnimator.ofFloat(thumbPos, i.toFloat()).apply {
+            duration = 280
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                thumbPos = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         onSelect(i)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        super.onSizeChanged(w, h, ow, oh)
-        moveThumb(false)
-    }
-
-    private fun moveThumb(animate: Boolean) {
-        val inner = width - paddingLeft - paddingRight
-        if (inner <= 0) return
-        val segW = inner / labels.size
-        val lp = thumb.layoutParams as FrameLayout.LayoutParams
-        if (lp.width != segW) {
-            lp.width = segW
-            thumb.layoutParams = lp
-        }
-        val target = (segW * index).toFloat()
-        if (animate) {
-            thumb.animate().translationX(target).setDuration(280).setInterpolator(DecelerateInterpolator(1.6f)).start()
-        } else {
-            thumb.animate().cancel()
-            thumb.translationX = target
-        }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val innerW = width - paddingLeft - paddingRight
+        val innerH = height - paddingTop - paddingBottom
+        if (innerW <= 0 || innerH <= 0) return
+        val segW = innerW.toFloat() / labels.size
+        val left = paddingLeft + segW * thumbPos
+        val rect = RectF(left, paddingTop.toFloat(), left + segW, paddingTop + innerH.toFloat())
+        thumbPaint.shader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            hueShift(0xFF52A8FF.toInt(), pal.hue), hueShift(0xFF1F5BFF.toInt(), pal.hue),
+            Shader.TileMode.CLAMP
+        )
+        val r = dpf(13f)
+        canvas.drawRoundRect(rect, r, r, thumbPaint)
     }
 }
-
-// ───────────────────────── floating glass tab bar ─────────────────────────
 
 class PillNav(
     ctx: Context,
