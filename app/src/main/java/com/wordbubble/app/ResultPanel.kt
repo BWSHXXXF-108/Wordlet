@@ -1,5 +1,7 @@
 package com.wordbubble.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -39,6 +41,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
@@ -120,6 +123,13 @@ class ResultPanel(
     private var checkToken = 0
     private var currentUrl = ""
     private var currentQuery = ""
+    private lateinit var tabs: Segmented
+    private lateinit var definePage: LinearLayout
+    private lateinit var refinePage: LinearLayout
+    private lateinit var refineWeb: WebView
+    private lateinit var refineStatus: TextView
+    private var currentTab = 0
+    private var refinePrimedVersion = -1
 
     init {
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -149,6 +159,19 @@ class ResultPanel(
         pressFx(closeBtn)
         head.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
         addView(head, LinearLayout.LayoutParams(match, wrap))
+
+        // Define / Refine tabs
+        tabs = Segmented(ctx, pal, listOf("Define", "Refine"), 0) { i -> showTab(i) }
+        val tabsLp = LinearLayout.LayoutParams(match, wrap)
+        tabsLp.topMargin = dp(12)
+        addView(tabs, tabsLp)
+
+        definePage = LinearLayout(ctx)
+        definePage.orientation = LinearLayout.VERTICAL
+        addView(definePage, LinearLayout.LayoutParams(match, 0, 1f))
+        refinePage = buildRefinePage(ctx)
+        refinePage.visibility = View.GONE
+        addView(refinePage, LinearLayout.LayoutParams(match, 0, 1f))
 
         // search field
         val bar = LinearLayout(ctx)
@@ -188,7 +211,7 @@ class ResultPanel(
         bar.addView(go, LinearLayout.LayoutParams(dp(40), dp(40)))
         val barLp = LinearLayout.LayoutParams(match, wrap)
         barLp.topMargin = dp(12)
-        addView(bar, barLp)
+        definePage.addView(bar, barLp)
 
         // progress line
         val track = FrameLayout(ctx)
@@ -200,7 +223,7 @@ class ResultPanel(
         track.addView(fill, FrameLayout.LayoutParams(match, match))
         val trackLp = LinearLayout.LayoutParams(match, dp(3))
         trackLp.topMargin = dp(10)
-        addView(track, trackLp)
+        definePage.addView(track, trackLp)
 
         // result area
         val box = FrameLayout(ctx)
@@ -260,7 +283,7 @@ class ResultPanel(
 
         val boxLp = LinearLayout.LayoutParams(match, 0, 1f)
         boxLp.topMargin = dp(10)
-        addView(box, boxLp)
+        definePage.addView(box, boxLp)
 
         web = wv
         input = et
@@ -290,6 +313,7 @@ class ResultPanel(
     }
 
     fun search(raw: String) {
+        showTab(0)
         val word = raw.trim()
         if (word.isEmpty()) return
         History.add(context, word)
@@ -336,6 +360,7 @@ class ResultPanel(
     }
 
     fun focusInput() {
+        if (currentTab == 1) return
         input.requestFocus()
         input.postDelayed({
             try {
@@ -355,7 +380,7 @@ class ResultPanel(
     }
 
     fun handleBack() {
-        if (web.visibility == View.VISIBLE && web.canGoBack()) web.goBack() else onClose()
+        if (currentTab == 0 && web.visibility == View.VISIBLE && web.canGoBack()) web.goBack() else onClose()
     }
 
     fun release() {
@@ -363,6 +388,11 @@ class ResultPanel(
         try {
             web.stopLoading()
             web.destroy()
+        } catch (e: Exception) {
+        }
+        try {
+            refineWeb.stopLoading()
+            refineWeb.destroy()
         } catch (e: Exception) {
         }
     }
@@ -373,5 +403,187 @@ class ResultPanel(
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    // ───────────────────────── Refine tab (Google AI Mode) ─────────────────────────
+    // AI Mode is primed by opening it with the template prompt as the first
+    // message (search?udm=50&q=<prompt>), exactly like the manual workflow.
+    // Drafts then go into AI Mode's own follow-up box; New chat re-primes.
+
+    private fun aiModeUrl(prompt: String): String =
+        "https://www.google.com/search?udm=50&hl=en&q=" + Uri.encode(prompt)
+
+    private fun refineButton(ctx: Context, label: String, primary: Boolean, onClick: () -> Unit): TextView {
+        val b = TextView(ctx)
+        b.text = label
+        b.textSize = 12.5f
+        b.gravity = Gravity.CENTER
+        b.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        b.setPadding(dp(10), dp(9), dp(10), dp(9))
+        if (primary) {
+            b.setTextColor(pal.onAccent)
+            b.background = ctx.accentBg(pal, 100f)
+        } else {
+            b.setTextColor(pal.textSoft)
+            b.background = ctx.solidBg(pal.chip, 100f, pal.cardStroke, 1)
+        }
+        b.setOnClickListener { onClick() }
+        pressFx(b, 0.96f)
+        return b
+    }
+
+    private fun buildRefinePage(ctx: Context): LinearLayout {
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        val page = LinearLayout(ctx)
+        page.orientation = LinearLayout.VERTICAL
+
+        val actions = LinearLayout(ctx)
+        actions.orientation = LinearLayout.HORIZONTAL
+        actions.gravity = Gravity.CENTER_VERTICAL
+        val gap = dp(8)
+        actions.addView(
+            refineButton(ctx, "\u21BB  New chat", false) { resetRefine() },
+            LinearLayout.LayoutParams(0, wrap, 1f).apply { rightMargin = gap }
+        )
+        actions.addView(
+            refineButton(ctx, "Paste draft", false) { pasteDraft() },
+            LinearLayout.LayoutParams(0, wrap, 1f).apply { rightMargin = gap }
+        )
+        actions.addView(
+            refineButton(ctx, "Copy latest", true) { copyLatest() },
+            LinearLayout.LayoutParams(0, wrap, 1f)
+        )
+        val actionsLp = LinearLayout.LayoutParams(match, wrap)
+        actionsLp.topMargin = dp(12)
+        page.addView(actions, actionsLp)
+
+        val status = TextView(ctx)
+        status.text = "Your refiner chat will be set up here."
+        status.textSize = 12f
+        status.setTextColor(pal.textFaint)
+        status.setPadding(dp(4), dp(8), dp(4), 0)
+        page.addView(status, LinearLayout.LayoutParams(match, wrap))
+        refineStatus = status
+
+        val box = FrameLayout(ctx)
+        box.background = ctx.glassImg(pal, 18f, 255)
+        box.clipToOutline = true
+        val radius = dpf(18f)
+        box.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+        val rw = WebView(ctx)
+        rw.settings.javaScriptEnabled = true
+        rw.settings.domStorageEnabled = true
+        rw.settings.databaseEnabled = true
+        rw.setBackgroundColor(Color.WHITE)
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(rw, true)
+        rw.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (currentTab == 1) {
+                    refineStatus.text = "Ready \u2014 paste your draft in the box below, then Copy latest."
+                }
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    refineStatus.text = "Can\u2019t reach Google. Check your connection, then tap New chat."
+                }
+            }
+        }
+        box.addView(rw, FrameLayout.LayoutParams(match, match))
+        val boxLp = LinearLayout.LayoutParams(match, 0, 1f)
+        boxLp.topMargin = dp(10)
+        page.addView(box, boxLp)
+        refineWeb = rw
+        return page
+    }
+
+    private fun showTab(i: Int) {
+        if (i == currentTab && ::definePage.isInitialized) {
+            if (i == 1) primeRefine(false)
+            return
+        }
+        currentTab = i
+        if (::tabs.isInitialized) tabs.setSelectedSilently(i)
+        definePage.visibility = if (i == 0) View.VISIBLE else View.GONE
+        refinePage.visibility = if (i == 1) View.VISIBLE else View.GONE
+        if (i == 1) {
+            hideKeyboard()
+            primeRefine(false)
+        }
+    }
+
+    private fun primeRefine(force: Boolean) {
+        val version = Prefs.refinePromptVersion(context)
+        if (!force && refinePrimedVersion == version) return
+        refinePrimedVersion = version
+        refineStatus.text = "Setting up your refiner chat\u2026"
+        refineWeb.loadUrl(aiModeUrl(Prefs.refinePrompt(context)))
+    }
+
+    private fun resetRefine() {
+        try {
+            refineWeb.clearHistory()
+        } catch (e: Exception) {
+        }
+        refinePrimedVersion = -1
+        primeRefine(true)
+        Toast.makeText(context, "Fresh refiner chat", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun copyLatest() {
+        // The corrected text arrives in a code block; take the last one.
+        val js = "(function(){var els=document.querySelectorAll('pre code, pre');" +
+            "for(var i=els.length-1;i>=0;i--){var t=(els[i].innerText||'').trim();" +
+            "if(t.length>0)return t;}return '';})()"
+        refineWeb.evaluateJavascript(js) { r ->
+            var text = ""
+            try {
+                if (r != null && r != "null") text = JSONObject("{\"v\":" + r + "}").optString("v")
+            } catch (e: Exception) {
+            }
+            if (text.isBlank()) {
+                Toast.makeText(context, "Nothing to copy yet \u2014 wait for the reply to finish.", Toast.LENGTH_LONG).show()
+            } else {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Wordlet refined message", text))
+                Toast.makeText(context, "Copied \u2014 paste it in your chat.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun pasteDraft() {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0).coerceToText(context)?.toString() ?: ""
+        } else ""
+        if (text.isBlank()) {
+            Toast.makeText(context, "Copy your rough draft first, then tap Paste draft.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val payload = JSONObject.quote(text)
+        val js = "(function(){var t=" + payload + ";" +
+            "var el=document.querySelector('textarea')||document.querySelector('[contenteditable=\"true\"]');" +
+            "if(!el)return 'none';el.focus();" +
+            "if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){" +
+            "var s=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');" +
+            "if(s&&s.set)s.set.call(el,t);else el.value=t;" +
+            "el.dispatchEvent(new Event('input',{bubbles:true}));" +
+            "el.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}" +
+            "document.execCommand('selectAll',false,null);" +
+            "document.execCommand('insertText',false,t);return 'ok';})()"
+        refineWeb.evaluateJavascript(js) { r ->
+            if (r != null && r.contains("ok")) {
+                refineStatus.text = "Draft pasted \u2014 tap send in AI Mode, then Copy latest."
+            } else {
+                Toast.makeText(context, "Couldn\u2019t find the message box \u2014 long-press below and paste manually.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }

@@ -547,6 +547,9 @@ class MainActivity : Activity() {
         content.addView(c1, lp(MATCH, WRAP, 8))
         content.addView(buildHueCard(), lp(MATCH, WRAP, 12))
 
+        content.addView(section("MESSAGE REFINER"), lp(MATCH, WRAP, 22))
+        content.addView(buildRefineCard(), lp(MATCH, WRAP, 8))
+
         content.addView(section("FLOATING BUBBLE"), lp(MATCH, WRAP, 22))
         val c2 = card()
         val headRow = LinearLayout(this)
@@ -646,7 +649,7 @@ class MainActivity : Activity() {
         author.gravity = Gravity.CENTER
         author.letterSpacing = 0.22f
         content.addView(author, lp(MATCH, WRAP, 4))
-        val ver = tv("Wordlet 2.8", 11f, pal.textFaint, 0)
+        val ver = tv("Wordlet 2.9", 11f, pal.textFaint, 0)
         ver.gravity = Gravity.CENTER
         content.addView(ver, lp(MATCH, WRAP, 4))
     }
@@ -740,6 +743,93 @@ class MainActivity : Activity() {
             }
         })
         a.start()
+    }
+
+
+    // Message Refiner template prompt: dimmed and locked until explicitly
+    // edited; saving applies it to every future Refine chat.
+    private fun buildRefineCard(): LinearLayout {
+        val c = card()
+        c.addView(tv("Refine prompt", 16f, pal.text, 1))
+        c.addView(
+            tv("Sent to Google AI Mode to set up each Refine chat. Tap Edit to change it.", 12f, pal.textFaint, 0),
+            lp(MATCH, WRAP, 2)
+        )
+        val editor = EditText(this)
+        editor.setText(Prefs.refinePrompt(this))
+        editor.textSize = 13f
+        editor.setTextColor(pal.text)
+        editor.setHintTextColor(pal.textFaint)
+        editor.hint = "Template prompt"
+        editor.gravity = Gravity.TOP or Gravity.START
+        editor.minLines = 4
+        editor.maxLines = 9
+        editor.setPadding(dp(14), dp(12), dp(14), dp(12))
+        editor.background = solidBg(pal.chip, 16f, pal.cardStroke, 1)
+        editor.alpha = 0.55f
+        editor.isFocusable = false
+        editor.isFocusableInTouchMode = false
+        editor.isCursorVisible = false
+        c.addView(editor, lp(MATCH, WRAP, 12))
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val editBtn = tv("Edit prompt", 13f, pal.onAccent, 1)
+        editBtn.gravity = Gravity.CENTER
+        editBtn.setPadding(dp(18), dp(11), dp(18), dp(11))
+        editBtn.background = accentBg(pal, 100f)
+        val restoreBtn = tv("Restore default", 13f, pal.textSoft, 1)
+        restoreBtn.gravity = Gravity.CENTER
+        restoreBtn.setPadding(dp(18), dp(11), dp(18), dp(11))
+        restoreBtn.background = solidBg(pal.chip, 100f, pal.cardStroke, 1)
+        val editLp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        editLp.rightMargin = dp(6)
+        val restoreLp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        restoreLp.leftMargin = dp(6)
+        row.addView(editBtn, editLp)
+        row.addView(restoreBtn, restoreLp)
+        c.addView(row, lp(MATCH, WRAP, 12))
+
+        var editing = false
+        fun lock() {
+            editing = false
+            editor.alpha = 0.55f
+            editor.isFocusable = false
+            editor.isFocusableInTouchMode = false
+            editor.isCursorVisible = false
+            editor.clearFocus()
+            editBtn.text = "Edit prompt"
+        }
+        editBtn.setOnClickListener {
+            if (!editing) {
+                editing = true
+                editor.alpha = 1f
+                editor.isFocusable = true
+                editor.isFocusableInTouchMode = true
+                editor.isCursorVisible = true
+                editor.requestFocus()
+                editor.setSelection(editor.text.length)
+                editBtn.text = "Save prompt"
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            } else {
+                Prefs.setRefinePrompt(this, editor.text.toString())
+                editor.setText(Prefs.refinePrompt(this))
+                lock()
+                refreshBubble()
+                toast("Refine prompt saved. New chats will use it.")
+            }
+        }
+        pressFx(editBtn, 0.97f)
+        restoreBtn.setOnClickListener {
+            Prefs.setRefinePrompt(this, Prefs.DEFAULT_REFINE_PROMPT)
+            editor.setText(Prefs.DEFAULT_REFINE_PROMPT)
+            lock()
+            refreshBubble()
+            toast("Default refine prompt restored.")
+        }
+        pressFx(restoreBtn, 0.97f)
+        return c
     }
 
     private val reqExport = 41

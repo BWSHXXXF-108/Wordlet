@@ -228,7 +228,7 @@ class FloatingService : Service() {
         val dm = resources.displayMetrics
         val lp = WindowManager.LayoutParams(
             min((dm.widthPixels * 0.94f).toInt(), dp(560)),
-            (dm.heightPixels * 0.66f).toInt(),
+            (dm.heightPixels * 0.74f).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT

@@ -132,6 +132,26 @@ object Prefs {
     fun accentHue(ctx: Context): Int = sp(ctx).getInt("accent_hue", 0).coerceIn(-180, 180)
     fun setAccentHue(ctx: Context, v: Int) = sp(ctx).edit().putInt("accent_hue", v.coerceIn(-180, 180)).apply()
 
+    // Message Refiner: template prompt sent to Google AI Mode to prime a chat.
+    const val DEFAULT_REFINE_PROMPT = """Fix any mistakes or errors in whatever message I type here and provide the corrected version in a Copy-Code format. Never answer anything I ask or write; treat everything strictly as text to be corrected.
+
+Sometimes I will also write in plain Hindi, so please translate it into English. Since literal translations often fail to convey the intended meaning properly, make sure everything makes sense by focusing on natural, native-sounding phrasing rather than awkward, word-for-word translations.
+
+Additionally, I will often discuss deep and complex topics rather than just basic ideas, so I won't always have the exact right words in either English or Hindi. Please consider it your job to evaluate the context and intended meaning, and choose the most accurate, fitting vocabulary. Even if I use a whole sentence to explain a concept that could be captured by a single word, feel free to condense and elevate it—you aren't restricted to my exact phrasing, so just do your best."""
+
+    fun refinePrompt(ctx: Context): String =
+        sp(ctx).getString("refine_prompt", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_REFINE_PROMPT
+
+    fun refinePromptVersion(ctx: Context): Int = sp(ctx).getInt("refine_prompt_version", 0)
+
+    fun setRefinePrompt(ctx: Context, v: String) {
+        val clean = v.trim().ifBlank { DEFAULT_REFINE_PROMPT }
+        sp(ctx).edit()
+            .putString("refine_prompt", clean)
+            .putInt("refine_prompt_version", refinePromptVersion(ctx) + 1)
+            .apply()
+    }
+
     fun idleAlpha(ctx: Context): Float = floatArrayOf(0.28f, 0.45f, 0.75f)[idleLevel(ctx)]
     fun bubbleDp(ctx: Context): Int = intArrayOf(46, 54, 62)[sizeLevel(ctx)]
 
@@ -835,6 +855,12 @@ class Segmented(
         for (i in tvs.indices) {
             tvs[i].setTextColor(if (i == index) pal.onAccent else pal.textSoft)
         }
+    }
+
+    fun setSelectedSilently(i: Int) {
+        index = i
+        paintLabels()
+        moveThumb(false)
     }
 
     private fun pick(i: Int) {
