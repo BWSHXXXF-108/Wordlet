@@ -180,7 +180,7 @@ class ResultPanel(
         bar.background = ctx.glassImg(pal, 18f, 255)
         bar.setPadding(dp(14), dp(4), dp(6), dp(4))
         val si = IconView(ctx, Ico.SEARCH)
-        si.tint = pal.textFaint
+        si.tint = pal.textSoft
         bar.addView(si, LinearLayout.LayoutParams(dp(18), dp(18)))
         val et = EditText(ctx)
         et.hint = "Type a word or phrase"

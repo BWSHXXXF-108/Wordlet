@@ -461,7 +461,7 @@ class MainActivity : Activity() {
             bar.background = glassBg(pal, 18f)
             bar.setPadding(dp(16), 0, dp(10), 0)
             val ic = IconView(this, Ico.SEARCH)
-            ic.tint = pal.textFaint
+            ic.tint = pal.textSoft
             bar.addView(ic, LinearLayout.LayoutParams(dp(18), dp(18)))
             val et = EditText(this)
             et.hint = "Filter your words"
@@ -968,8 +968,7 @@ class MainActivity : Activity() {
         bar.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
 
         val go = FrameLayout(this)
-        go.background = if (pal.dark) solidBg(hueShift(0xFF0E1E4A.toInt(), pal.hue), 14f, withAlpha(pal.accentBright, 0.55f), 1)
-        else accentBg(pal, 14f)
+        go.background = accentBg(pal, 14f)
         val gi = IconView(this, Ico.SEARCH)
         gi.tint = pal.onAccent
         go.addView(gi, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))

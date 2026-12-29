@@ -1050,7 +1050,7 @@ class GlowBarDrawable(private val radiusPx: Float, private val marginPx: Float, 
 
     init {
         edge.style = Paint.Style.STROKE
-        edge.strokeWidth = marginPx / 5f
+        edge.strokeWidth = marginPx / 11f
         glow.style = Paint.Style.STROKE
     }
 
