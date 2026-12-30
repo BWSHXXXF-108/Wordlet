@@ -64,6 +64,9 @@ class MainActivity : Activity() {
     private var chipDot: View? = null
     private var listBox: LinearLayout? = null
     private var historyFilter = ""
+    // History renders in pages: building hundreds of glass rows at once
+    // blocks the main thread long enough to swallow the nav glide.
+    private var historyShown = 30
     private var sheet: FrameLayout? = null
     private var sheetPanel: ResultPanel? = null
     private var sheetClosing = false
@@ -431,6 +434,7 @@ class MainActivity : Activity() {
 
     private fun buildHistory() {
         historyFilter = ""
+        historyShown = 30
         val all = History.load(this)
 
         val head = LinearLayout(this)
@@ -477,6 +481,7 @@ class MainActivity : Activity() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
                     historyFilter = s?.toString() ?: ""
+                    historyShown = 30
                     fillHistoryList(History.load(this@MainActivity), false)
                 }
             })
@@ -504,7 +509,7 @@ class MainActivity : Activity() {
             }
             return
         }
-        shown.forEachIndexed { i, e ->
+        shown.take(historyShown).forEachIndexed { i, e ->
             val row = wordRow(e, true)
             box.addView(row, lp(MATCH, WRAP, if (i == 0) 0 else 10))
             if (animate && i < 10) {
@@ -514,6 +519,18 @@ class MainActivity : Activity() {
                     .setStartDelay(i * 35L + 80L).setDuration(300)
                     .setInterpolator(DecelerateInterpolator()).start()
             }
+        }
+        if (shown.size > historyShown) {
+            val more = tv("Show more (${shown.size - historyShown} more)", 13.5f, pal.accentBright, 1)
+            more.gravity = Gravity.CENTER
+            more.setPadding(dp(18), dp(14), dp(18), dp(14))
+            more.background = solidBg(pal.chip, 100f, pal.cardStroke, 1)
+            more.setOnClickListener {
+                historyShown += 30
+                fillHistoryList(History.load(this), false)
+            }
+            pressFx(more, 0.98f)
+            box.addView(more, lp(MATCH, WRAP, 14))
         }
     }
 

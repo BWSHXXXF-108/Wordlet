@@ -12,3 +12,4 @@ Android v2.9 (final) - Sliding gradient tab indicator drawn directly in segmente
 Android v2.9 (final) - Thinner search-bar stroke matching Windows; search button uses accent gradient so its icon adapts per theme; panel search icon brighter.
 Windows v3.2.0 (final) - Copy latest button fixed: primary action now keeps its accent gradient, adaptive label colour and visible stroke on every hue (it vanished on bright themes and lost its stroke on blue).
 Android v2.9 (final) - Nav glass slider redrawn directly in the nav bar (like the tab indicator): glides into History instead of snapping, and can no longer disappear after a colour change rebuild.
+Android v2.9 (final) - History list renders in pages of 30 with Show more, so opening History no longer blocks the main thread and swallows the nav slider glide.
