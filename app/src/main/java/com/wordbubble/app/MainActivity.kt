@@ -346,7 +346,7 @@ class MainActivity : Activity() {
             val seeAll = tv("See all", 13f, pal.accentBright, 1)
             seeAll.setPadding(dp(10), dp(6), dp(2), dp(6))
             seeAll.setOnClickListener {
-                nav.setSelectedSilently(1)
+                nav.glideTo(1)
                 switchTab(1)
             }
             head.addView(seeAll)

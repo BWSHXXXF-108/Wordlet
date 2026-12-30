@@ -941,7 +941,16 @@ class PillNav(
     private val icons: List<Ico>,
     private val onSelect: (Int) -> Unit
 ) : FrameLayout(ctx) {
-    private val thumb = View(ctx)
+    // The glass slider is drawn directly (not a child view), mirroring
+    // Segmented: a child thumb could lose its animation when a tab rebuild
+    // triggered a relayout (History snap) or vanish after a full UI rebuild
+    // (hue change). Drawing from width/height every frame cannot be lost.
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumbStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private var thumbPos = 0f
+    private var thumbAnim: android.animation.ValueAnimator? = null
     private val iconViews = ArrayList<IconView>()
     private val texts = ArrayList<TextView>()
     private var index = 0
@@ -956,12 +965,9 @@ class PillNav(
             background = bg
         }
         setPadding(dp(6), dp(6), dp(6), dp(6))
-
-        val tb = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(pal.navThumbTop, pal.navThumbBottom))
-        tb.cornerRadius = dpf(28f)
-        tb.setStroke(dp(1), pal.navThumbStroke)
-        thumb.background = tb
-        addView(thumb, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        setWillNotDraw(false)
+        thumbStroke.strokeWidth = dp(1).toFloat()
+        thumbStroke.color = pal.navThumbStroke
 
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL
@@ -989,16 +995,50 @@ class PillNav(
     fun setSelectedSilently(i: Int) {
         index = i
         paintItems(false)
-        moveThumb(false)
+        thumbAnim?.cancel()
+        thumbPos = i.toFloat()
+        invalidate()
     }
 
     private fun select(i: Int) {
         if (i == index) return
-        index = i
-        paintItems(true)
-        moveThumb(true)
+        glideTo(i)
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         onSelect(i)
+    }
+
+    /** Glide the slider to a tab chosen elsewhere (e.g. Home "See all"). */
+    fun glideTo(i: Int) {
+        index = i
+        paintItems(true)
+        thumbAnim?.cancel()
+        thumbAnim = android.animation.ValueAnimator.ofFloat(thumbPos, i.toFloat()).apply {
+            duration = 320
+            interpolator = DecelerateInterpolator(1.8f)
+            addUpdateListener {
+                thumbPos = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val innerW = width - paddingLeft - paddingRight
+        val innerH = height - paddingTop - paddingBottom
+        if (innerW <= 0 || innerH <= 0) return
+        val segW = innerW.toFloat() / labels.size
+        val left = paddingLeft + segW * thumbPos
+        val rect = RectF(left, paddingTop.toFloat(), left + segW, paddingTop + innerH.toFloat())
+        thumbPaint.shader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.bottom,
+            pal.navThumbTop, pal.navThumbBottom,
+            Shader.TileMode.CLAMP
+        )
+        val r = dpf(28f)
+        canvas.drawRoundRect(rect, r, r, thumbPaint)
+        canvas.drawRoundRect(rect, r, r, thumbStroke)
     }
 
     private fun paintItems(animate: Boolean) {
@@ -1016,27 +1056,11 @@ class PillNav(
         }
     }
 
+    // Size changes (insets, keyboard, rebuilds) only need a redraw: the
+    // slider position is in tab units, so it can never be cancelled or lost.
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        moveThumb(false)
-    }
-
-    private fun moveThumb(animate: Boolean) {
-        val inner = width - paddingLeft - paddingRight
-        if (inner <= 0) return
-        val segW = inner / labels.size
-        val lp = thumb.layoutParams as FrameLayout.LayoutParams
-        if (lp.width != segW) {
-            lp.width = segW
-            thumb.layoutParams = lp
-        }
-        val target = (segW * index).toFloat()
-        if (animate) {
-            thumb.animate().translationX(target).setDuration(320).setInterpolator(DecelerateInterpolator(1.8f)).start()
-        } else {
-            thumb.animate().cancel()
-            thumb.translationX = target
-        }
+        invalidate()
     }
 }
 
