@@ -7,6 +7,9 @@
   const LABEL = { home: 'Home', history: 'History', settings: 'Settings' };
   const SIZES = [46, 54, 62], IDLE = [0.28, 0.45, 0.75];
   let S = null, tab = 'home', hist = [], filter = '';
+  // History renders in pages (like Android): hundreds of glass rows at once
+  // would jank the tab transition.
+  let histShown = 30;
   let sheetOpen = false, sheetClosing = false, ctl = null;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,7 +79,7 @@
   // ───────── navigation ─────────
   $$('#nav button').forEach(b => { b.innerHTML = I[b.dataset.tab] + '<span>' + LABEL[b.dataset.tab] + '</span>'; b.addEventListener('click', () => go(b.dataset.tab)); });
   function paintNav() { $('#nav').style.setProperty('--i', TABS.indexOf(tab)); $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); }
-  function go(t) { if (t === tab) return; tab = t; filter = ''; paintNav(); render(true); }
+  function go(t) { if (t === tab) return; tab = t; filter = ''; histShown = 30; paintNav(); render(true); }
 
   // ───────── rows & pieces ─────────
   const rowHTML = (e, del) =>
@@ -117,8 +120,11 @@
     const box = $('#list'); if (!box) return;
     const q = filter.trim().toLowerCase();
     const shown = q ? hist.filter(e => e.word.indexOf(q) >= 0) : hist;
-    box.innerHTML = shown.length ? shown.map(e => rowHTML(e, true)).join('')
+    box.innerHTML = shown.length ? shown.slice(0, histShown).map(e => rowHTML(e, true)).join('') +
+      (shown.length > histShown ? '<button class="showmore" id="showmore">Show more (' + (shown.length - histShown) + ' more)</button>' : '')
       : (hist.length ? emptyHTML('No match', 'None of your saved words match that.') : emptyHTML('Nothing here yet', 'Tap the bubble, look up a word, and it will appear here.'));
+    const sm = $('#showmore');
+    if (sm) sm.addEventListener('click', () => { histShown += 30; fillList(); });
   }
   function settingsHTML() {
     const st = S.settings;
@@ -180,7 +186,7 @@
       $('#refine-entry').addEventListener('click', showRefine);
     }
     if (tab === 'history') {
-      const f = $('#flt'); if (f) f.addEventListener('input', () => { filter = f.value; fillList(); });
+      const f = $('#flt'); if (f) f.addEventListener('input', () => { filter = f.value; histShown = 30; fillList(); });
       const c = $('#clear');
       if (c) c.addEventListener('click', async () => { if (await askConfirm('Clear history?', 'This removes every saved word.', 'Clear')) { await window.api.history.clear(); render(true); } });
     }

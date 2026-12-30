@@ -87,6 +87,9 @@ p.sub { font-size: 14px; color: var(--soft); margin-top: 8px; line-height: 1.4; 
 .filter svg { width: 18px; height: 18px; color: var(--faint); }
 .filter input { flex: 1; background: none; border: 0; outline: 0; padding: 14px 0; font-size: 15px; user-select: text; -webkit-user-select: text; }
 .filter input::placeholder { color: var(--faint); }
+.showmore { width: 100%; margin-top: 14px; padding: 14px 18px; border-radius: 99px; background: var(--chip); border: 1px solid var(--stroke); color: var(--bright); font-size: 13.5px; font-weight: 500; transition: transform .12s, filter .15s; }
+.showmore:hover { filter: brightness(1.15); }
+.showmore:active { transform: scale(.98); }
 
 /* settings */
 .sec { font-size: 11px; letter-spacing: .14em; font-weight: 700; color: var(--faint); margin: 24px 0 0 4px; }
