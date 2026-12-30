@@ -21,7 +21,7 @@
     stage.classList.remove('open', 'closing'); closing = false;
     rp.style.transformOrigin = (d.ox - margin) + 'px ' + (d.oy - margin) + 'px';
     void rp.offsetWidth;
-    ctl.openDefine();
+    ctl.openLastTab(d.lastPanelTab);
     setTimeout(() => { window.api.panel.prepared(); ctl.focus(); }, 40);
   });
   window.api.on('panel:open', () => requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open'))));

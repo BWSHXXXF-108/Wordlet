@@ -101,7 +101,7 @@ window.createResultPanel = function (root, onClose) {
   // ───────── Refine tab (Google AI Mode) ─────────
   const tabsEl = q('.rp-tabs'), definePage = q('.rp-define'), refinePage = q('.rp-refine');
   const rweb = q('.rp-rweb'), status = q('.rp-status');
-  let curTab = 0, primedVersion = -1, settings = {};
+  let curTab = 0, primedVersion = -1, settings = {}, draftReady = false;
   const aiModeUrl = prompt => 'https://www.google.com/search?udm=50&hl=en&q=' + encodeURIComponent(prompt);
   function prime(force) {
     const v = settings.refinePromptVersion || 0;
@@ -119,6 +119,10 @@ window.createResultPanel = function (root, onClose) {
   });
   function showTab(i) {
     curTab = i;
+    if (settings.lastPanelTab !== i) {
+      settings.lastPanelTab = i;
+      try { window.api.setSetting('lastPanelTab', i); } catch (e) { /* ignore */ }
+    }
     tabsEl.style.setProperty('--i', i);
     tabsEl.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
     definePage.hidden = i !== 0;
@@ -161,17 +165,33 @@ window.createResultPanel = function (root, onClose) {
     let r = 'fail';
     try { r = await rweb.executeJavaScript(js); } catch (e) { /* ignore */ }
     if (r === 'ok') {
-      status.textContent = 'Draft pasted \u2014 press Enter in AI Mode, then Copy latest.';
+      draftReady = true;
+      status.textContent = 'Draft pasted \u2014 press Enter to send, then Copy latest.';
+      try { rweb.focus(); } catch (e) { /* ignore */ }
     } else {
+      draftReady = false;
       primedVersion = settings.refinePromptVersion || 0;
       status.textContent = 'Sending your draft as a fresh refiner chat\u2026';
       const url = aiModeUrl(window.refinePromptOf(settings) + '\n\n' + text);
       try { await rweb.loadURL(url); } catch (e) { rweb.setAttribute('src', url); }
     }
   }
+  document.addEventListener('keydown', e => {
+    if (curTab !== 1 || !draftReady || e.key !== 'Enter' || e.shiftKey) return;
+    const tg = e.target;
+    if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+    e.preventDefault();
+    draftReady = false;
+    try {
+      rweb.focus();
+      rweb.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+      rweb.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+    } catch (err) { /* ignore */ }
+    status.textContent = 'Sent \u2014 wait for the reply, then Copy latest.';
+  });
   q('.rp-actions').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.act === 'new') { primedVersion = -1; prime(true); }
+    if (b.dataset.act === 'new') { draftReady = false; primedVersion = -1; prime(true); }
     else if (b.dataset.act === 'paste') pasteDraft();
     else if (b.dataset.act === 'copy') copyLatest();
   });
@@ -180,6 +200,7 @@ window.createResultPanel = function (root, onClose) {
     search,
     openDefine() { showTab(0); },
     openRefine() { showTab(1); },
+    openLastTab(v) { showTab((v === 1 || (v === undefined && settings.lastPanelTab === 1)) ? 1 : 0); },
     setSettings(s) { settings = s || {}; if (curTab === 1) prime(false); },
     focus() { if (curTab === 0) setTimeout(() => { input.focus(); input.select(); }, 60); },
     goBackOrClose() { try { if (curTab === 0 && box.classList.contains('has') && web.canGoBack()) { web.goBack(); return; } } catch (e) { /* ignore */ } onClose(); }

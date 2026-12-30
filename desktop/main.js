@@ -79,7 +79,7 @@ function broadcast(ch, data) {
 function snapshot() {
   return {
     theme: resolved(), version: app.getVersion(),
-    settings: { theme: store.get('theme'), accentHue: accentHue(), idle: store.get('idle'), size: store.get('size'), bubbleOn: store.get('bubbleOn'), openAtLogin: store.get('openAtLogin'), refinePrompt: store.get('refinePrompt') || '', refinePromptVersion: store.get('refinePromptVersion') || 0 }
+    settings: { theme: store.get('theme'), accentHue: accentHue(), idle: store.get('idle'), size: store.get('size'), bubbleOn: store.get('bubbleOn'), openAtLogin: store.get('openAtLogin'), refinePrompt: store.get('refinePrompt') || '', refinePromptVersion: store.get('refinePromptVersion') || 0, lastPanelTab: store.get('lastPanelTab') === 1 ? 1 : 0 }
   };
 }
 function whenLoaded(win, fn) {
@@ -208,6 +208,11 @@ function ensurePanel() {
   panel.setAlwaysOnTop(true, 'screen-saver');
   panel.loadFile(R('panel.html'));
   panel.on('closed', () => { panel = null; panelOpen = false; });
+  // Clicking anywhere outside dismisses the panel; the click itself
+  // still lands on the app underneath (blur, not a blocking layer).
+  panel.on('blur', () => {
+    if (panelOpen && panel && !panel.isDestroyed() && panel.isVisible()) panel.webContents.send('panel:request-close');
+  });
 }
 let prepTimer = null;
 function openPanel() {
@@ -237,7 +242,7 @@ function openPanel() {
   const ox = b ? b.x + b.width / 2 - wx : s.w / 2;
   const oy = b ? b.y + b.height / 2 - wy : s.h / 2;
   panelOpen = true;
-  whenLoaded(panel, () => panel.webContents.send('panel:prepare', { ox, oy, theme: resolved(), accentHue: accentHue(), margin: MARGIN }));
+  whenLoaded(panel, () => panel.webContents.send('panel:prepare', { ox, oy, theme: resolved(), accentHue: accentHue(), margin: MARGIN, lastPanelTab: store.get('lastPanelTab') === 1 ? 1 : 0 }));
   // if the page never answers, show the window anyway instead of getting stuck
   clearTimeout(prepTimer);
   prepTimer = setTimeout(() => { log('prepare timeout'); showPanelNow(); }, 1500);
@@ -286,9 +291,10 @@ app.on('web-contents-created', (_e, contents) => {
 // ───────────── IPC ─────────────
 ipcMain.handle('app:state', () => snapshot());
 ipcMain.handle('settings:set', (_e, k, v) => {
-  if (!['theme', 'accentHue', 'idle', 'size', 'openAtLogin', 'refinePrompt'].includes(k)) return snapshot();
+  if (!['theme', 'accentHue', 'idle', 'size', 'openAtLogin', 'refinePrompt', 'lastPanelTab'].includes(k)) return snapshot();
   if (k === 'refinePrompt') { v = String(v || '').slice(0, 8000); store.set('refinePromptVersion', (store.get('refinePromptVersion') || 0) + 1); }
   if (k === 'accentHue') v = clamp(Math.round(Number(v) || 0), -180, 180);
+  if (k === 'lastPanelTab') v = v === 1 ? 1 : 0;
   store.set(k, v);
   if (k === 'theme' || k === 'accentHue') {
     const dark = resolved() === 'dark';
