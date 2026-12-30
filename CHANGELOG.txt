@@ -14,3 +14,5 @@ Windows v3.2.0 (final) - Copy latest button fixed: primary action now keeps its 
 Android v2.9 (final) - Nav glass slider redrawn directly in the nav bar (like the tab indicator): glides into History instead of snapping, and can no longer disappear after a colour change rebuild.
 Android v2.9 (final) - History list renders in pages of 30 with Show more, so opening History no longer blocks the main thread and swallows the nav slider glide.
 Windows v3.2.0 (final) - History list renders in pages of 30 with Show more, matching Android.
+Android v2.9 (final) - Bubble reopens on the last used tab (Define/Refine, remembered across restarts); tapping anywhere outside the floating window dismisses it.
+Android v2.9 (final) - Outside tap now passes through to the app underneath while dismissing, so one tap on the chat input closes Wordlet and focuses the field.

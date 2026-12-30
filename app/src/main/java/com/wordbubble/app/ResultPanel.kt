@@ -26,6 +26,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -128,8 +129,20 @@ class ResultPanel(
     private lateinit var refinePage: LinearLayout
     private lateinit var refineWeb: WebView
     private lateinit var refineStatus: TextView
-    private var currentTab = 0
+    private var currentTab = Prefs.lastPanelTab(ctx)
     private var refinePrimedVersion = -1
+
+    /** Set by the floating service: a tap outside the window dismisses it,
+     *  while the tap itself still lands on the app underneath. */
+    var onOutsideTouch: (() -> Unit)? = null
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onOutsideTouch?.invoke()
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 
     init {
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -161,7 +174,7 @@ class ResultPanel(
         addView(head, LinearLayout.LayoutParams(match, wrap))
 
         // Define / Refine tabs
-        tabs = Segmented(ctx, pal, listOf("Define", "Refine"), 0) { i -> showTab(i) }
+        tabs = Segmented(ctx, pal, listOf("Define", "Refine"), currentTab) { i -> showTab(i) }
         val tabsLp = LinearLayout.LayoutParams(match, wrap)
         tabsLp.topMargin = dp(12)
         addView(tabs, tabsLp)
@@ -170,7 +183,8 @@ class ResultPanel(
         definePage.orientation = LinearLayout.VERTICAL
         addView(definePage, LinearLayout.LayoutParams(match, 0, 1f))
         refinePage = buildRefinePage(ctx)
-        refinePage.visibility = View.GONE
+        definePage.visibility = if (currentTab == 0) View.VISIBLE else View.GONE
+        refinePage.visibility = if (currentTab == 1) View.VISIBLE else View.GONE
         addView(refinePage, LinearLayout.LayoutParams(match, 0, 1f))
 
         // search field
@@ -507,7 +521,11 @@ class ResultPanel(
 
     fun openRefine() = showTab(1)
 
+    /** Reopen on whichever tab was used last, across closes and restarts. */
+    fun openLastTab() = showTab(Prefs.lastPanelTab(context))
+
     private fun showTab(i: Int) {
+        Prefs.setLastPanelTab(context, i)
         if (i == currentTab && ::definePage.isInitialized) {
             if (i == 1) primeRefine(false)
             return

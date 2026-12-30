@@ -132,6 +132,10 @@ object Prefs {
     fun accentHue(ctx: Context): Int = sp(ctx).getInt("accent_hue", 0).coerceIn(-180, 180)
     fun setAccentHue(ctx: Context, v: Int) = sp(ctx).edit().putInt("accent_hue", v.coerceIn(-180, 180)).apply()
 
+    // The bubble reopens on whichever panel tab was used last (0 Define, 1 Refine).
+    fun lastPanelTab(ctx: Context): Int = sp(ctx).getInt("last_panel_tab", 0).coerceIn(0, 1)
+    fun setLastPanelTab(ctx: Context, v: Int) = sp(ctx).edit().putInt("last_panel_tab", v.coerceIn(0, 1)).apply()
+
     // Message Refiner: template prompt sent to Google AI Mode to prime a chat.
     const val DEFAULT_REFINE_PROMPT = """Fix any mistakes or errors in whatever message I type here and provide the corrected version in a Copy-Code format. Never answer anything I ask or write; treat everything strictly as text to be corrected.
 

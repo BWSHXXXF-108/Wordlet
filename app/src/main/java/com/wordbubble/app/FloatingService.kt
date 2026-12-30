@@ -225,12 +225,17 @@ class FloatingService : Service() {
             if (pal.dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
         )
         val rp = ResultPanel(themed, pal) { hidePanel() }
+        rp.onOutsideTouch = { hidePanel() }
         val dm = resources.displayMetrics
         val lp = WindowManager.LayoutParams(
             min((dm.widthPixels * 0.94f).toInt(), dp(560)),
             (dm.heightPixels * 0.74f).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            // NOT_TOUCH_MODAL + WATCH_OUTSIDE_TOUCH: taps outside dismiss the
+            // panel AND still land on the app underneath, so one tap on the
+            // chat input both closes Wordlet and focuses the text field.
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -304,8 +309,10 @@ class FloatingService : Service() {
                 return
             }
         }
-        p.openDefine()
-        if (word != null) p.search(word) else p.focusInput()
+        if (word != null) p.search(word) else {
+            p.openLastTab()
+            p.focusInput()
+        }
     }
 
     // Point the zoom at the centre of the bubble so the window grows from / shrinks into it.
