@@ -1074,10 +1074,21 @@ class MainActivity : Activity() {
 
         val panel = ResultPanel(this, pal) { closeResult() }
         val dm = resources.displayMetrics
-        val plp = FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.78f).toInt())
-        plp.gravity = Gravity.TOP
-        plp.leftMargin = dp(14)
-        plp.rightMargin = dp(14)
+        // Landscape: same compact card as the floating window (slim one-row
+        // chrome kicks in from the panel's own aspect), centred. Portrait
+        // keeps the locked full-width sheet.
+        val landscape = dm.widthPixels > dm.heightPixels
+        val plp = if (landscape) {
+            FrameLayout.LayoutParams(
+                Math.min((dm.widthPixels * 0.94f).toInt(), dp(560)),
+                (dm.heightPixels * 0.74f).toInt()
+            )
+        } else {
+            FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.78f).toInt())
+        }
+        plp.gravity = if (landscape) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP
+        plp.leftMargin = if (landscape) 0 else dp(14)
+        plp.rightMargin = if (landscape) 0 else dp(14)
         plp.topMargin = insetTop + dp(24)
         overlay.addView(panel, plp)
         frame.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))

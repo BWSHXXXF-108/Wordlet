@@ -894,6 +894,16 @@ class Segmented(
         }
     }
 
+    /** Slimmer labels for the landscape one-row panel chrome; portrait keeps the roomy default. */
+    fun setCompact(compact: Boolean) {
+        val outer = dp(if (compact) 3 else 4)
+        setPadding(outer, outer, outer, outer)
+        val inner = dp(if (compact) 7 else 11)
+        for (tv in tvs) tv.setPadding(0, inner, 0, inner)
+        requestLayout()
+        invalidate()
+    }
+
     fun setSelectedSilently(i: Int) {
         index = i
         paintLabels()

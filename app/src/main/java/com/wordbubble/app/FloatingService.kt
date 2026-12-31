@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.IBinder
@@ -245,6 +246,40 @@ class FloatingService : Service() {
         panelParams = lp
     }
 
+    /** Panel size is a share of the current screen, so it must be recomputed
+     *  when the device rotates or the panel reopens in the other orientation.
+     *  The footprint itself is unchanged (compact card, captions visible). */
+    private fun refreshPanelParams() {
+        val lp = panelParams ?: return
+        val dm = resources.displayMetrics
+        lp.width = min((dm.widthPixels * 0.94f).toInt(), dp(560))
+        lp.height = (dm.heightPixels * 0.74f).toInt()
+        lp.y = dp(28)
+        val p = panel
+        if (panelShown && p != null) {
+            try {
+                wm.updateViewLayout(p, lp)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshPanelParams()
+        // Keep the bubble on screen after rotation (its saved spot may now
+        // be past the narrower edge).
+        val b = bubble ?: return
+        val lp = b.layoutParams as? WindowManager.LayoutParams ?: return
+        val dm = resources.displayMetrics
+        lp.x = lp.x.coerceIn(0, maxOf(0, dm.widthPixels - lp.width))
+        lp.y = lp.y.coerceIn(dp(24), maxOf(dp(24), dm.heightPixels - lp.height - dp(48)))
+        try {
+            wm.updateViewLayout(b, lp)
+        } catch (e: Exception) {
+        }
+    }
+
     private fun destroyPanel() {
         val p = panel
         if (p != null) {
@@ -278,6 +313,7 @@ class FloatingService : Service() {
             closing = false
         }
         if (panel == null) buildPanel()
+        refreshPanelParams()
         val p = panel ?: return
         val lp = panelParams ?: return
         if (!panelShown) {

@@ -125,8 +125,19 @@ class ResultPanel(
     private var currentUrl = ""
     private var currentQuery = ""
     private lateinit var tabs: Segmented
+    private lateinit var headRow: LinearLayout
+    private lateinit var titleView: TextView
+    private lateinit var searchBar: LinearLayout
+    private lateinit var searchGo: FrameLayout
+    private lateinit var progressTrack: FrameLayout
+    private lateinit var defineBox: FrameLayout
+    private lateinit var refineActions: LinearLayout
+    private lateinit var refineBox: FrameLayout
     private lateinit var definePage: LinearLayout
     private lateinit var refinePage: LinearLayout
+    // Landscape gets slim one-row chrome (Option D): same compact card
+    // footprint, so captions under it stay visible while typing.
+    private var compactLandscape = false
     private lateinit var refineWeb: WebView
     private lateinit var refineStatus: TextView
     private var currentTab = Prefs.lastPanelTab(ctx)
@@ -172,6 +183,8 @@ class ResultPanel(
         pressFx(closeBtn)
         head.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
         addView(head, LinearLayout.LayoutParams(match, wrap))
+        headRow = head
+        titleView = title
 
         // Define / Refine tabs
         tabs = Segmented(ctx, pal, listOf("Define", "Refine"), currentTab) { i -> showTab(i) }
@@ -299,11 +312,110 @@ class ResultPanel(
         boxLp.topMargin = dp(10)
         definePage.addView(box, boxLp)
 
+        searchBar = bar
+        searchGo = go
+        progressTrack = track
+        defineBox = box
         web = wv
         input = et
         hintBox = hint
         hintText = ht
         progressFill = fill
+    }
+
+    // ───────────────── landscape slim chrome (Option D) ─────────────────
+    // The panel keeps today's compact footprint in landscape (so video
+    // captions below it stay readable while typing), but the three stacked
+    // chrome rows merge into one: logo, Define/Refine tabs, search, close.
+    // That hands ~120dp back to the definition. Views are reparented, never
+    // rebuilt, so both WebViews and the Refine thread survive rotation.
+    // Portrait restores the exact locked layout.
+
+    // Decide from the measure specs first so the merged row is measured
+    // correctly in the same pass; onSizeChanged is the fallback.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0 && ::searchBar.isInitialized) applyCompactLandscape(w > h)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0 || !::searchBar.isInitialized) return
+        applyCompactLandscape(w > h)
+    }
+
+    private fun applyCompactLandscape(compact: Boolean) {
+        if (compact == compactLandscape) return
+        compactLandscape = compact
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        if (compact) {
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            titleView.visibility = View.GONE
+            (tabs.parent as? ViewGroup)?.removeView(tabs)
+            headRow.addView(tabs, 1, LinearLayout.LayoutParams(dp(184), wrap).apply {
+                leftMargin = dp(8)
+            })
+            (searchBar.parent as? ViewGroup)?.removeView(searchBar)
+            headRow.addView(searchBar, 2, LinearLayout.LayoutParams(0, wrap, 1f).apply {
+                leftMargin = dp(8)
+                rightMargin = dp(8)
+            })
+            tabs.setCompact(true)
+            searchBar.setPadding(dp(12), dp(3), dp(5), dp(3))
+            input.setPadding(dp(8), dp(6), dp(8), dp(6))
+            searchGo.layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            (progressTrack.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
+            (defineBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
+            (refineActions.layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
+            refineStatus.setPadding(dp(4), dp(5), dp(4), 0)
+            (refineBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
+        } else {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            (tabs.parent as? ViewGroup)?.removeView(tabs)
+            addView(tabs, 1, LinearLayout.LayoutParams(match, wrap).apply {
+                topMargin = dp(12)
+            })
+            (searchBar.parent as? ViewGroup)?.removeView(searchBar)
+            definePage.addView(searchBar, 0, LinearLayout.LayoutParams(match, wrap).apply {
+                topMargin = dp(12)
+            })
+            titleView.visibility = View.VISIBLE
+            searchBar.visibility = View.VISIBLE
+            tabs.setCompact(false)
+            searchBar.setPadding(dp(14), dp(4), dp(6), dp(4))
+            input.setPadding(dp(10), dp(10), dp(10), dp(10))
+            searchGo.layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            (progressTrack.layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
+            (defineBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
+            (refineActions.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+            refineStatus.setPadding(dp(4), dp(8), dp(4), 0)
+            (refineBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
+        }
+        updateCompactRow()
+        requestLayout()
+    }
+
+    /** In compact landscape the search field lives in the top row on Define;
+     *  on Refine it steps aside and the tabs stretch, leaving the action
+     *  buttons their full-width row below. */
+    private fun updateCompactRow() {
+        if (!compactLandscape || !::searchBar.isInitialized) return
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        if (currentTab == 0) {
+            searchBar.visibility = View.VISIBLE
+            tabs.layoutParams = LinearLayout.LayoutParams(dp(184), wrap).apply {
+                leftMargin = dp(8)
+            }
+        } else {
+            searchBar.visibility = View.GONE
+            tabs.layoutParams = LinearLayout.LayoutParams(0, wrap, 1f).apply {
+                leftMargin = dp(8)
+                rightMargin = dp(8)
+            }
+        }
     }
 
     private fun makeBackground(): Drawable {
@@ -471,6 +583,7 @@ class ResultPanel(
         val actionsLp = LinearLayout.LayoutParams(match, wrap)
         actionsLp.topMargin = dp(12)
         page.addView(actions, actionsLp)
+        refineActions = actions
 
         val status = TextView(ctx)
         status.text = "Your refiner chat will be set up here."
@@ -513,6 +626,7 @@ class ResultPanel(
         val boxLp = LinearLayout.LayoutParams(match, 0, 1f)
         boxLp.topMargin = dp(10)
         page.addView(box, boxLp)
+        refineBox = box
         refineWeb = rw
         return page
     }
@@ -528,9 +642,11 @@ class ResultPanel(
         Prefs.setLastPanelTab(context, i)
         if (i == currentTab && ::definePage.isInitialized) {
             if (i == 1) primeRefine(false)
+            updateCompactRow()
             return
         }
         currentTab = i
+        updateCompactRow()
         if (::tabs.isInitialized) tabs.setSelectedSilently(i)
         definePage.visibility = if (i == 0) View.VISIBLE else View.GONE
         refinePage.visibility = if (i == 1) View.VISIBLE else View.GONE
