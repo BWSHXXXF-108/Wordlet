@@ -244,16 +244,19 @@
       } else {
         const v = editor.value.trim() || window.DEFAULT_REFINE_PROMPT;
         editor.value = v;
-        S.settings.refinePrompt = v;
-        await window.api.setSetting('refinePrompt', v);
+        // Store the default as "no custom prompt" so future default
+        // updates reach this install without another migration.
+        const stored = (v === window.DEFAULT_REFINE_PROMPT || v === window.LEGACY_DEFAULT_REFINE_PROMPT) ? '' : v;
+        S.settings.refinePrompt = stored;
+        await window.api.setSetting('refinePrompt', stored);
         lockEditor();
         toast('Refine prompt saved. New chats will use it.');
       }
     });
     $('#refine-restore').addEventListener('click', async () => {
       editor.value = window.DEFAULT_REFINE_PROMPT;
-      S.settings.refinePrompt = window.DEFAULT_REFINE_PROMPT;
-      await window.api.setSetting('refinePrompt', window.DEFAULT_REFINE_PROMPT);
+      S.settings.refinePrompt = '';
+      await window.api.setSetting('refinePrompt', '');
       lockEditor();
       toast('Default refine prompt restored.');
     });

@@ -365,6 +365,12 @@ class ResultPanel(
             })
             tabs.setCompact(true)
             searchBar.setPadding(dp(12), dp(3), dp(5), dp(3))
+            // The slim 42dp bar keeps neither the portrait 18dp outer
+            // radius (nearly a pill at this height) nor the 14dp arrow
+            // radius: 14 outer / 11 arrow stays concentric with the 3dp
+            // inset and matches the rectangular container.
+            searchBar.background = context.glassImg(pal, 14f, 255)
+            searchGo.background = context.accentBg(pal, 11f)
             input.setPadding(dp(8), dp(6), dp(8), dp(6))
             searchGo.layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
             (progressTrack.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
@@ -386,6 +392,8 @@ class ResultPanel(
             searchBar.visibility = View.VISIBLE
             tabs.setCompact(false)
             searchBar.setPadding(dp(14), dp(4), dp(6), dp(4))
+            searchBar.background = context.glassImg(pal, 18f, 255)
+            searchGo.background = context.accentBg(pal, 14f)
             input.setPadding(dp(10), dp(10), dp(10), dp(10))
             searchGo.layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             (progressTrack.layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
